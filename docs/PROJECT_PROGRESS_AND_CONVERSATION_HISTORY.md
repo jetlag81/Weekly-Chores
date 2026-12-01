@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-11-30 22:44:00
+> **Export Date**: 2026-11-30 23:30:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -8,7 +8,12 @@
 
 ## Major Features & Engineering Milestones Delivered
 
-1. **Automated Signed iOS TestFlight CI/CD & Universal Links (`applinks`)** (.github/workflows/ios-testflight.yml, ios/App/App/App.entitlements, ios/App/App.xcodeproj/project.pbxproj, ios/App/App/Info.plist, public/.well-known/apple-app-site-association, firebase.json, .gitignore):
+1. **Wireless Android Distribution via Firebase App Distribution & Release Keystore** (android/app/build.gradle, .github/workflows/android-distribute.yml, .gitignore):
+   - Registered `Chores Hub` (`com.household.choreshub`, App ID `1:992354326987:android:791929864b2dffeab33e4e`) in Firebase project `family-chores-hub`.
+   - Generated a local 2048-bit RSA release keystore (`.android-signing/chores-hub-release.jks`, gitignored) and wired dynamic `versionCode` (`BUILD_NUMBER`) + release signing in `android/app/build.gradle`.
+   - Added `.github/workflows/android-distribute.yml` (`ubuntu-latest`) to automatically build signed release APKs and distribute wirelessly to the `family` group in Firebase App Distribution on push to `main` or manual dispatch.
+
+2. **Automated Signed iOS TestFlight CI/CD & Universal Links (`applinks`)** (.github/workflows/ios-testflight.yml, ios/App/App/App.entitlements, ios/App/App.xcodeproj/project.pbxproj, ios/App/App/Info.plist, public/.well-known/apple-app-site-association, firebase.json, .gitignore):
    - Added `.github/workflows/ios-testflight.yml` (`macos-15`) to import the Apple Distribution `.p12` certificate & `Chores Hub App Store` provisioning profile into a temporary keychain, auto-increment `CURRENT_PROJECT_VERSION` via `github.run_number`, archive & export a signed App Store `.ipa`, and upload directly to **TestFlight** via `xcrun altool` using the App Store Connect API Key.
    - Configured iOS **Universal Links** (`public/.well-known/apple-app-site-association` for Team `R9N6U7TF58` + `com.household.choreshub`, `Content-Type: application/json` header and `.well-known` inclusion in `firebase.json`, and `applinks:family-chores-hub.web.app` in `ios/App/App/App.entitlements`).
    - Added `ITSAppUsesNonExemptEncryption = false` to `ios/App/App/Info.plist` to skip manual export compliance prompts on TestFlight uploads, and hardened `.gitignore` against committing `.ios-signing/` or Apple certificate/key/profile files.
@@ -6014,6 +6019,22 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 **Assistant Response**:
 - Upgraded `.github/workflows/ios-testflight.yml` and `.github/workflows/ios-build.yml` from `macos-15` (Xcode 16.4 / iOS 18.5 SDK) to `macos-26` and added an explicit `Select Xcode 26+ (iOS 26 SDK)` step so `xcodebuild` compiles with the Apple-mandated iOS 26 SDK.
 - Committed and pushed to `origin/main` to automatically trigger a new TestFlight upload.
+
+
+---
+
+### Turn 230
+**Date / Time**: 2026-11-30T23:30:00-06:00
+
+**User Request**:
+> Can the Android apps be installed wirelessly, rather than sideloading? / I'll start with the Firebase App Distribution. I've installed it on my phone to test. Just need to add the Chores Hub app.
+
+**Assistant Response**:
+- Registered `Chores Hub` Android app (`com.household.choreshub`, App ID `1:992354326987:android:791929864b2dffeab33e4e`) in Firebase project `family-chores-hub`.
+- Added `.android-signing/`, `*.jks`, and `*.keystore` to `.gitignore`, generated a local 2048-bit release keystore (`chores-hub-release.jks`), and base64-encoded it in `.android-signing/ANDROID_KEYSTORE_BASE64.txt` for GitHub Secrets.
+- Updated `android/app/build.gradle` with release signing config (reading from env vars or gitignored local `.android-signing/`) and dynamic `versionCode` (`BUILD_NUMBER`).
+- Created `.github/workflows/android-distribute.yml` to automatically build and upload signed release APKs to Firebase App Distribution (`family` group), built the first signed release APK locally, and pushed to `origin/main`.
+
 
 
 

@@ -47,5 +47,11 @@ android/.idea
 *.mobileprovision
 *.ipa
 
+# Android signing secrets (NEVER commit)
+.android-signing/
+*.jks
+*.keystore
+
+
 
 

@@ -14,7 +14,7 @@ on:
 
 jobs:
   deploy-testflight:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - name: Check Required Signing Secrets
         id: check_secrets
@@ -42,6 +42,15 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
+
+      - name: Select Xcode 26+ (iOS 26 SDK)
+        if: steps.check_secrets.outputs.ready == 'true'
+        run: |
+          ls -d /Applications/Xcode*.app
+          LATEST_XCODE=$(ls -d /Applications/Xcode_26*.app /Applications/Xcode_27*.app /Applications/Xcode.app 2>/dev/null | sort -V | tail -n 1)
+          echo "Selecting Xcode: $LATEST_XCODE"
+          sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+          xcodebuild -version
 
       - name: Install dependencies
         if: steps.check_secrets.outputs.ready == 'true'

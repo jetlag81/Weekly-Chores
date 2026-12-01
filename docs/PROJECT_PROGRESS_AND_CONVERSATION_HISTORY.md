@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-11-30 22:32:00
+> **Export Date**: 2026-11-30 22:44:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -6001,5 +6001,19 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 - Added `.firebaserc` (`default: "family-chores-hub"`) and `"site": "family-chores-hub"` in `firebase.json` to resolve the Firebase Hosting site target assertion error, and used `firebase.cmd` on Windows PowerShell.
 - Verified `https://family-chores-hub.web.app/.well-known/apple-app-site-association` is live (`HTTP 200`, `Content-Type: application/json`) serving `R9N6U7TF58.com.household.choreshub` for iOS Universal Links.
 - Committed and pushed `.firebaserc`, `firebase.json`, and documentation updates to `origin/main`.
+
+
+---
+
+### Turn 229
+**Date / Time**: 2026-11-30T22:44:00-06:00
+
+**User Request**:
+> the GitHub action has failed twice (Validation failed 409 SDK version issue: built with iOS 18.5 SDK, requires iOS 26 SDK / Xcode 26+)
+
+**Assistant Response**:
+- Upgraded `.github/workflows/ios-testflight.yml` and `.github/workflows/ios-build.yml` from `macos-15` (Xcode 16.4 / iOS 18.5 SDK) to `macos-26` and added an explicit `Select Xcode 26+ (iOS 26 SDK)` step so `xcodebuild` compiles with the Apple-mandated iOS 26 SDK.
+- Committed and pushed to `origin/main` to automatically trigger a new TestFlight upload.
+
 
 

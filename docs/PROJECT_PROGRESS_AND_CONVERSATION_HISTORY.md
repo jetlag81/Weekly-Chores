@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-11-30 21:55:00
+> **Export Date**: 2026-11-30 22:32:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -5987,4 +5987,19 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 - Added iOS Universal Links (`public/.well-known/apple-app-site-association` for `R9N6U7TF58.com.household.choreshub`, updated `firebase.json` so `.well-known` is deployed with `Content-Type: application/json`, and added `ios/App/App/App.entitlements` with `applinks:family-chores-hub.web.app` wired into `project.pbxproj`).
 - Added `ITSAppUsesNonExemptEncryption = false` to `ios/App/App/Info.plist` and created `.github/workflows/ios-testflight.yml` (`macos-15`) to sign, export, and upload TestFlight builds automatically via `xcrun altool`.
 - Built production web assets verifying `dist/.well-known/apple-app-site-association` (ready for `firebase deploy --only hosting --project family-chores-hub` after `firebase login --reauth`), and committed/pushed all changes to `origin/main`.
+
+
+---
+
+### Turn 228
+**Date / Time**: 2026-11-30T22:32:00-06:00
+
+**User Request**:
+> I got errors when running those commands / It seems to have worked now
+
+**Assistant Response**:
+- Added `.firebaserc` (`default: "family-chores-hub"`) and `"site": "family-chores-hub"` in `firebase.json` to resolve the Firebase Hosting site target assertion error, and used `firebase.cmd` on Windows PowerShell.
+- Verified `https://family-chores-hub.web.app/.well-known/apple-app-site-association` is live (`HTTP 200`, `Content-Type: application/json`) serving `R9N6U7TF58.com.household.choreshub` for iOS Universal Links.
+- Committed and pushed `.firebaserc`, `firebase.json`, and documentation updates to `origin/main`.
+
 

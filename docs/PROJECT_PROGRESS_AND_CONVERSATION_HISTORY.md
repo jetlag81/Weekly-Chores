@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-11-23 20:50:00
+> **Export Date**: 2026-11-30 21:55:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -8,7 +8,12 @@
 
 ## Major Features & Engineering Milestones Delivered
 
-1. **Unified Mobile-First Admin Hub, Account & Reset Sub-Menu, and Cross-Platform App Invites** (android/app/src/main/AndroidManifest.xml, src/firebaseSync.ts, src/FirstLaunchWelcomeScreen.tsx, src/HouseholdManageModal.tsx, src/ParentMobileDashboard.tsx, src/HouseholdSettingsModal.tsx, weekly_chores_household_hub.tsx):
+1. **Automated Signed iOS TestFlight CI/CD & Universal Links (`applinks`)** (.github/workflows/ios-testflight.yml, ios/App/App/App.entitlements, ios/App/App.xcodeproj/project.pbxproj, ios/App/App/Info.plist, public/.well-known/apple-app-site-association, firebase.json, .gitignore):
+   - Added `.github/workflows/ios-testflight.yml` (`macos-15`) to import the Apple Distribution `.p12` certificate & `Chores Hub App Store` provisioning profile into a temporary keychain, auto-increment `CURRENT_PROJECT_VERSION` via `github.run_number`, archive & export a signed App Store `.ipa`, and upload directly to **TestFlight** via `xcrun altool` using the App Store Connect API Key.
+   - Configured iOS **Universal Links** (`public/.well-known/apple-app-site-association` for Team `R9N6U7TF58` + `com.household.choreshub`, `Content-Type: application/json` header and `.well-known` inclusion in `firebase.json`, and `applinks:family-chores-hub.web.app` in `ios/App/App/App.entitlements`).
+   - Added `ITSAppUsesNonExemptEncryption = false` to `ios/App/App/Info.plist` to skip manual export compliance prompts on TestFlight uploads, and hardened `.gitignore` against committing `.ios-signing/` or Apple certificate/key/profile files.
+
+2. **Unified Mobile-First Admin Hub, Account & Reset Sub-Menu, and Cross-Platform App Invites** (android/app/src/main/AndroidManifest.xml, src/firebaseSync.ts, src/FirstLaunchWelcomeScreen.tsx, src/HouseholdManageModal.tsx, src/ParentMobileDashboard.tsx, src/HouseholdSettingsModal.tsx, weekly_chores_household_hub.tsx):
    - Unified the Parent & Co-Parent Admin Hub into a single mobile-first layout (removed the `Mobile | Table` view switcher from header & bottom dock, replacing the bottom `Table` tab with `Manage`).
    - Added a dedicated **Account & Reset** sub-menu tab in `HouseholdSettingsModal` consolidating Switch Device Role, Bi-Weekly Kids Week Toggle, Clear Completed Chores, Clean Slate Setup Wizard, Factory Reset App, and Delete Household Account (with typed `DELETE` confirmation).
    - Added Android `choreshub://` + `https://family-chores-hub.web.app` deep-link intent filters to `AndroidManifest.xml`, and wired `saveInviteCodeToFirestore` (supporting both Kids and Co-Parents) into **Re-Send Invite** and **First-Launch Welcome Screen**.
@@ -5966,3 +5971,20 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 - **Unified Mobile-First Admin Hub**: Locked `parentViewPreference` to `"mobile"` in `weekly_chores_household_hub.tsx`, removed the `Mobile | Table` header switcher from `src/ParentMobileDashboard.tsx`, and replaced the bottom dock `Table` tab with **`Manage`**.
 - **Account & Reset Sub-Menu**: Added a dedicated **Account & Reset** tab in `src/HouseholdSettingsModal.tsx` with Switch Device Role, Bi-Weekly Kids Week Toggle, Clear Completed Chores, Clean Slate Setup Wizard, Factory Reset App, and Delete Household Account (requiring typed `DELETE` confirmation).
 - Built & installed updated APK on Pixel, deployed Firebase Hosting, and pushed to `origin/main` (triggering a fresh macOS iOS `.ipa` build).
+
+
+---
+
+### Turn 227
+**Date / Time**: 2026-11-30T21:55:00-06:00
+
+**User Request**:
+> I have enrolled in the Apple Developer Program. What do we need to do to move forward with that? / Files are in .ios-signing. Team ID is R9N6U7TF58
+
+**Assistant Response**:
+- Hardened `.gitignore` to exclude `.ios-signing/` and all Apple signing files (`*.p8`, `*.p12`, `*.key`, `*.cer`, `*.csr`, `*.certSigningRequest`, `*.mobileprovision`, `*.ipa`).
+- Generated a 2048-bit RSA private key + CSR locally on Windows, packaged `distribution.cer` + `ios_distribution.key` into `ios_distribution.p12`, and base64-encoded the `.p12`, `Chores_Hub_App_Store.mobileprovision`, and `AuthKey_C33F5PU9WK.p8` into `.ios-signing/*.txt` for GitHub Actions Secrets.
+- Added iOS Universal Links (`public/.well-known/apple-app-site-association` for `R9N6U7TF58.com.household.choreshub`, updated `firebase.json` so `.well-known` is deployed with `Content-Type: application/json`, and added `ios/App/App/App.entitlements` with `applinks:family-chores-hub.web.app` wired into `project.pbxproj`).
+- Added `ITSAppUsesNonExemptEncryption = false` to `ios/App/App/Info.plist` and created `.github/workflows/ios-testflight.yml` (`macos-15`) to sign, export, and upload TestFlight builds automatically via `xcrun altool`.
+- Built production web assets verifying `dist/.well-known/apple-app-site-association` (ready for `firebase deploy --only hosting --project family-chores-hub` after `firebase login --reauth`), and committed/pushed all changes to `origin/main`.
+

@@ -66,6 +66,8 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>Chores Hub uses the camera to capture chore photo proofs and custom profile avatars.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

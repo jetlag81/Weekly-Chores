@@ -36,4 +36,16 @@ android/.idea
 *.apk
 *.aab
 
+# iOS signing & distribution secrets (NEVER commit)
+.ios-signing/
+*.p8
+*.p12
+*.key
+*.cer
+*.csr
+*.certSigningRequest
+*.mobileprovision
+*.ipa
+
+
 

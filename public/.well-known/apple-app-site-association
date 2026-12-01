@@ -1,0 +1,18 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": [
+          "R9N6U7TF58.com.household.choreshub"
+        ],
+        "components": [
+          {
+            "/": "/*",
+            "comment": "Open all Chores Hub invite and household links directly in the native iOS app"
+          }
+        ]
+      }
+    ]
+  }
+}

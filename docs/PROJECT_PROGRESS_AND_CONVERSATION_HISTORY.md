@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-11-30 23:30:00
+> **Export Date**: 2026-12-03 16:47:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -8,7 +8,12 @@
 
 ## Major Features & Engineering Milestones Delivered
 
-1. **Wireless Android Distribution via Firebase App Distribution & Release Keystore** (android/app/build.gradle, .github/workflows/android-distribute.yml, .gitignore):
+1. **Strict Kid Device Isolation, Cold-Launch Deep Links & PIN Lock Hardening** (src/firebaseSync.ts, src/FirstLaunchWelcomeScreen.tsx, src/HouseholdSettingsModal.tsx, src/MinionDashboard.tsx, weekly_chores_household_hub.tsx):
+   - Fixed the critical bug where `getStoredDeviceSession()` silently wrote `{ role: "admin" }` into `localStorage` on fresh installs, which allowed dismissing the Welcome screen or reopening straight into Thom's Admin Hub on kids' devices.
+   - Locked `canDismissWelcome` so fresh installs cannot close out of `FirstLaunchWelcomeScreen` until explicitly paired as a Kid or signed in with the Parent PIN (removed pre-filled `"1234"` and hardcoded `"0000"` PIN bypasses).
+   - Added `CapApp.getLaunchUrl()` cold-launch Universal Link / deep-link handling plus `?code=` / `?join=` / `?invite=` Firestore invite redemption in native deep links, and updated `unpairKid` / `onUnpairKidDevice` to return unpaired kid devices to the Welcome screen instead of Thom's Hub.
+
+2. **Wireless Android Distribution via Firebase App Distribution & Release Keystore** (android/app/build.gradle, .github/workflows/android-distribute.yml, .gitignore):
    - Registered `Chores Hub` (`com.household.choreshub`, App ID `1:992354326987:android:791929864b2dffeab33e4e`) in Firebase project `family-chores-hub`.
    - Generated a local 2048-bit RSA release keystore (`.android-signing/chores-hub-release.jks`, gitignored) and wired dynamic `versionCode` (`BUILD_NUMBER`) + release signing in `android/app/build.gradle`.
    - Added `.github/workflows/android-distribute.yml` (`ubuntu-latest`) to automatically build signed release APKs and distribute wirelessly to the `family` group in Firebase App Distribution on push to `main` or manual dispatch.
@@ -6034,6 +6039,22 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 - Added `.android-signing/`, `*.jks`, and `*.keystore` to `.gitignore`, generated a local 2048-bit release keystore (`chores-hub-release.jks`), and base64-encoded it in `.android-signing/ANDROID_KEYSTORE_BASE64.txt` for GitHub Secrets.
 - Updated `android/app/build.gradle` with release signing config (reading from env vars or gitignored local `.android-signing/`) and dynamic `versionCode` (`BUILD_NUMBER`).
 - Created `.github/workflows/android-distribute.yml` to automatically build and upload signed release APKs to Firebase App Distribution (`family` group), built the first signed release APK locally, and pushed to `origin/main`.
+
+
+---
+
+### Turn 231
+**Date / Time**: 2026-12-03T16:47:00-06:00
+
+**User Request**:
+> We have to do some fine tuning. The apps on the kids' devices are still defaulting to my hub page and should be locked off to their own profiles.
+
+**Assistant Response**:
+- Fixed `getStoredDeviceSession()` in `src/firebaseSync.ts` so it no longer auto-persists `{ role: "admin" }` into `localStorage` on fresh installs, and updated `unpairKid()` to clear the session instead of switching to Admin mode.
+- Hardened `src/FirstLaunchWelcomeScreen.tsx` and `src/HouseholdSettingsModal.tsx` (removed pre-filled `"1234"` PIN and hardcoded `"0000"` bypass, disabled Welcome screen dismiss `✕` unless already onboarded).
+- Updated `weekly_chores_household_hub.tsx` & `src/MinionDashboard.tsx` to require explicit `household_device_onboarded_v1` / named session before bypassing Welcome (automatically pulling previously stuck kid installs back to the Welcome screen on update), added cold-launch `CapApp.getLaunchUrl()` + invite code redemption to native deep links, and wired `onUnpairKidDevice` to return to Welcome instead of Thom's Hub.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
 
 
 

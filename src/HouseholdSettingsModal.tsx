@@ -331,7 +331,8 @@ export const HouseholdSettingsModal: React.FC<HouseholdSettingsModalProps> = ({
 
   // Parent Action Handlers in Kid Mode
   const handleActionWithPin = (action: "admin" | "inspect" | "unpair") => {
-    const isValid = Boolean(viewingAsParent) || isUnlocked || pinInput === parentPin || pinInput === "1234" || pinInput === "0000";
+    const expectedPin = (parentPin || "1234").trim();
+    const isValid = Boolean(viewingAsParent) || isUnlocked || pinInput.trim() === expectedPin;
     if (isValid) {
       setIsUnlocked(true);
       setPinError("");
@@ -1482,7 +1483,7 @@ export const HouseholdSettingsModal: React.FC<HouseholdSettingsModalProps> = ({
                               const val = e.target.value;
                               setPinInput(val);
                               setPinError("");
-                              if (val === parentPin || val === "1234" || val === "0000") {
+                              if (val.trim() === (parentPin || "1234").trim()) {
                                 setIsUnlocked(true);
                                 setPinError("");
                               }

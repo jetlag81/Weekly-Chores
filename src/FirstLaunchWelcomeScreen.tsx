@@ -35,7 +35,7 @@ export const FirstLaunchWelcomeScreen: React.FC<FirstLaunchWelcomeScreenProps> =
   const [inviteInput, setInviteInput] = useState("");
   const [parentNameInput, setParentNameInput] = useState("");
   const [parentRoleType, setParentRoleType] = useState<"coparent" | "primary">("coparent");
-  const [pinInput, setPinInput] = useState("1234");
+  const [pinInput, setPinInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -121,9 +121,9 @@ export const FirstLaunchWelcomeScreen: React.FC<FirstLaunchWelcomeScreenProps> =
       return;
     }
     const cur = getStoredDeviceSession();
-    const expectedPin = cur.parentPin || "1234";
-    if (pinInput.trim() !== expectedPin && pinInput.trim() !== "1234" && pinInput.trim() !== "0000") {
-      setError("Incorrect Household PIN (default is 1234).");
+    const expectedPin = (cur.parentPin || "1234").trim();
+    if (pinInput.trim() !== expectedPin) {
+      setError("Incorrect Household PIN. Ask a parent for the 4-digit PIN.");
       return;
     }
     setError("");

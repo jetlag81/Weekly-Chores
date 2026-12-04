@@ -155,15 +155,15 @@ export function getStoredDeviceSession(): DeviceSession {
     }
   }
   const newDeviceId = "dev_" + Math.random().toString(36).substring(2, 9);
-  const defaultSession: DeviceSession = {
+  // IMPORTANT: Do NOT persist a default "admin" session to localStorage on a fresh install!
+  // Otherwise a kid's phone that closes/backgrounds during First-Launch Welcome would get
+  // silently locked to Thom's Admin Hub on the next launch.
+  return {
     role: "admin",
     householdId: "household_family_hub",
     deviceId: newDeviceId,
     parentPin: "1234"
   };
-  sessionStorage.setItem(STORAGE_KEY_DEVICE_SESSION, JSON.stringify(defaultSession));
-  localStorage.setItem(STORAGE_KEY_DEVICE_SESSION, JSON.stringify(defaultSession));
-  return defaultSession;
 }
 
 export function saveDeviceSession(session: DeviceSession) {
@@ -741,12 +741,10 @@ export function unpairKid(kidName: string) {
   try {
     const currentSession = getStoredDeviceSession();
     if (currentSession.role === "kid" && currentSession.kidName?.trim().toLowerCase() === cleanName) {
-      saveDeviceSession({
-        role: "admin",
-        householdId: currentSession.householdId || "household_family_hub",
-        deviceId: currentSession.deviceId,
-        parentPin: "1234"
-      });
+      // Clear this kid's device session so it returns to the Welcome / Invite screen (never Thom's Hub)
+      sessionStorage.removeItem(STORAGE_KEY_DEVICE_SESSION);
+      localStorage.removeItem(STORAGE_KEY_DEVICE_SESSION);
+      localStorage.removeItem("household_device_onboarded_v1");
     }
   } catch {}
 

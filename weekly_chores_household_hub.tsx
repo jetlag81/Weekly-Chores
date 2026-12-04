@@ -2032,11 +2032,20 @@ function App({
         localStorage.setItem("household_device_onboarded_v1", "true");
         return false;
       }
-      const hasExistingSession = Boolean(
-        localStorage.getItem("household_hub_device_session") ||
-          localStorage.getItem("household_device_onboarded_v1") === "true"
-      );
-      return !hasExistingSession;
+      const isExplicitlyOnboarded = localStorage.getItem("household_device_onboarded_v1") === "true";
+      if (isExplicitlyOnboarded) return false;
+      const rawSession = localStorage.getItem("household_hub_device_session");
+      if (rawSession) {
+        try {
+          const parsed = JSON.parse(rawSession);
+          // Only bypass Welcome if this device was explicitly locked to a kid or a named parent
+          if ((parsed?.role === "kid" && parsed?.kidName) || (parsed?.role === "admin" && parsed?.parentName)) {
+            localStorage.setItem("household_device_onboarded_v1", "true");
+            return false;
+          }
+        } catch {}
+      }
+      return true;
     } catch {
       return false;
     }
@@ -2482,53 +2491,119 @@ function App({
     };
   }, [deviceSession == null ? void 0 : deviceSession.householdId]);
 
-  // Handle native iOS / Android deep links (e.g. choreshub://open?mode=parent&parent=Meghan&role=coparent or choreshub://open?kid=Koda)
+  // Handle native iOS / Android deep links & Universal Links (both warm appUrlOpen and cold getLaunchUrl)
   useEffect(() => {
     let listenerHandle: any = null;
-    try {
-      CapApp.addListener("appUrlOpen", (event: { url?: string }) => {
-        const rawUrl = event?.url || "";
-        if (!rawUrl || !rawUrl.includes("?")) return;
-        const params = new URLSearchParams(rawUrl.slice(rawUrl.indexOf("?")));
-        const kidParam = (params.get("kid") || params.get("minion") || "").trim();
-        const parentParam = (params.get("parent") || params.get("admin") || params.get("user") || "").trim();
-        const roleParam = (params.get("role") || "").toLowerCase();
-        const cur = getStoredDeviceSession();
 
-        if (kidParam) {
-          const kidSession: DeviceSession = {
-            role: "kid",
-            kidName: kidParam,
-            householdId: cur.householdId || "household_family_hub",
-            deviceId: cur.deviceId,
-            parentPin: cur.parentPin || "1234"
-          };
-          saveDeviceSession(kidSession);
-          setDeviceSession(kidSession);
-          setShowFirstLaunchWelcome(false);
-          setShowPairingScreen(false);
-          setNotice(`🎉 Opened ${kidParam}'s Kid Dashboard!`);
-          setTimeout(() => setNotice(null), 3500);
-        } else if (parentParam) {
-          const setupCfg = getHouseholdSetupConfig();
-          const primaryLower = (setupCfg?.adminName || "Thom").trim().toLowerCase();
-          const isCoParent = roleParam === "coparent" || parentParam.toLowerCase() !== primaryLower;
-          const parentSession: DeviceSession = {
-            role: "admin",
-            parentName: parentParam,
-            isCoParent,
-            householdId: cur.householdId || "household_family_hub",
-            deviceId: cur.deviceId,
-            parentPin: cur.parentPin || "1234"
-          };
-          saveDeviceSession(parentSession);
-          saveActiveParentAdmin(parentParam);
-          setActiveParentAdmin(parentParam);
-          setDeviceSession(parentSession);
-          setShowFirstLaunchWelcome(false);
-          setShowPairingScreen(false);
-          setNotice(`👑 Opened ${parentParam}'s ${isCoParent ? "Co-Parent" : "Admin"} Hub!`);
-          setTimeout(() => setNotice(null), 3500);
+    const handleIncomingAppUrl = async (rawUrl: string) => {
+      if (!rawUrl || !rawUrl.includes("?")) return;
+      const params = new URLSearchParams(rawUrl.slice(rawUrl.indexOf("?")));
+      const kidParam = (params.get("kid") || params.get("minion") || "").trim();
+      const parentParam = (params.get("parent") || params.get("admin") || params.get("user") || "").trim();
+      const roleParam = (params.get("role") || "").toLowerCase();
+      const codeParam = (params.get("code") || params.get("join") || params.get("invite") || "").trim();
+      const cur = getStoredDeviceSession();
+
+      if (kidParam) {
+        const kidSession: DeviceSession = {
+          role: "kid",
+          kidName: kidParam,
+          householdId: cur.householdId || "household_family_hub",
+          deviceId: cur.deviceId,
+          parentPin: cur.parentPin || "1234"
+        };
+        saveDeviceSession(kidSession);
+        try {
+          localStorage.setItem("household_device_onboarded_v1", "true");
+        } catch {}
+        if (codeParam) {
+          redeemKidInvite(codeParam.toUpperCase(), cur.deviceId).catch(() => {});
+        }
+        setDeviceSession(kidSession);
+        setShowFirstLaunchWelcome(false);
+        setShowPairingScreen(false);
+        setNotice(`🎉 Locked to ${kidParam}'s Kid Dashboard!`);
+        setTimeout(() => setNotice(null), 3500);
+      } else if (parentParam) {
+        const setupCfg = getHouseholdSetupConfig();
+        const primaryLower = (setupCfg?.adminName || "Thom").trim().toLowerCase();
+        const isCoParent = roleParam === "coparent" || parentParam.toLowerCase() !== primaryLower;
+        const parentSession: DeviceSession = {
+          role: "admin",
+          parentName: parentParam,
+          isCoParent,
+          householdId: cur.householdId || "household_family_hub",
+          deviceId: cur.deviceId,
+          parentPin: cur.parentPin || "1234"
+        };
+        saveDeviceSession(parentSession);
+        saveActiveParentAdmin(parentParam);
+        try {
+          localStorage.setItem("household_device_onboarded_v1", "true");
+        } catch {}
+        setActiveParentAdmin(parentParam);
+        setDeviceSession(parentSession);
+        setShowFirstLaunchWelcome(false);
+        setShowPairingScreen(false);
+        setNotice(`👑 Opened ${parentParam}'s ${isCoParent ? "Co-Parent" : "Admin"} Hub!`);
+        setTimeout(() => setNotice(null), 3500);
+      } else if (codeParam) {
+        try {
+          const res = await redeemKidInvite(codeParam.toUpperCase(), cur.deviceId);
+          if (res.success && res.invite) {
+            try {
+              localStorage.setItem("household_device_onboarded_v1", "true");
+            } catch {}
+            if (res.invite.role === "Parent") {
+              const pName = res.invite.kidName;
+              const parentSession: DeviceSession = {
+                role: "admin",
+                parentName: pName,
+                isCoParent: true,
+                householdId: res.invite.householdId || cur.householdId || "household_family_hub",
+                deviceId: cur.deviceId,
+                parentPin: cur.parentPin || "1234"
+              };
+              saveDeviceSession(parentSession);
+              saveActiveParentAdmin(pName);
+              setActiveParentAdmin(pName);
+              setDeviceSession(parentSession);
+              setShowFirstLaunchWelcome(false);
+              setShowPairingScreen(false);
+              setNotice(`👑 Connected to ${pName}'s Co-Parent Hub!`);
+              setTimeout(() => setNotice(null), 3500);
+            } else {
+              const kidSession: DeviceSession = {
+                role: "kid",
+                kidName: res.invite.kidName,
+                householdId: res.invite.householdId || cur.householdId || "household_family_hub",
+                deviceId: cur.deviceId,
+                parentPin: cur.parentPin || "1234"
+              };
+              saveDeviceSession(kidSession);
+              setDeviceSession(kidSession);
+              setShowFirstLaunchWelcome(false);
+              setShowPairingScreen(false);
+              setNotice(`🎉 Locked to ${res.invite.kidName}'s Kid Dashboard!`);
+              setTimeout(() => setNotice(null), 3500);
+            }
+          }
+        } catch {}
+      }
+    };
+
+    try {
+      CapApp.getLaunchUrl()
+        .then((launch) => {
+          if (launch?.url) {
+            handleIncomingAppUrl(launch.url);
+          }
+        })
+        .catch(() => {});
+
+      CapApp.addListener("appUrlOpen", (event: { url?: string }) => {
+        if (event?.url) {
+          handleIncomingAppUrl(event.url);
         }
       }).then((h) => {
         listenerHandle = h;
@@ -6830,10 +6905,10 @@ function App({
   const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
   if (showFirstLaunchWelcome) {
+    // Only allow dismissing the Welcome screen if this device was ALREADY explicitly onboarded
     const canDismissWelcome = Boolean(
       typeof window !== "undefined" &&
-        (localStorage.getItem("household_hub_device_session") ||
-          localStorage.getItem("household_device_onboarded_v1") === "true")
+        localStorage.getItem("household_device_onboarded_v1") === "true"
     );
     return (
       <FirstLaunchWelcomeScreen
@@ -6959,6 +7034,22 @@ function App({
             }
             window.history.replaceState({}, document.title, url.toString());
           } catch { }
+        }}
+        onUnpairKidDevice={() => {
+          try {
+            sessionStorage.removeItem("household_hub_device_session");
+            localStorage.removeItem("household_hub_device_session");
+            localStorage.removeItem("household_device_onboarded_v1");
+          } catch {}
+          setShowFirstLaunchWelcome(true);
+          setShowPairingScreen(false);
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.delete("kid");
+            url.searchParams.delete("fromParent");
+            url.searchParams.delete("parent");
+            window.history.replaceState({}, document.title, url.toString());
+          } catch {}
         }}
         onExitMinionMode={() => {
           const chosen = activeFromParent || activeParentAdmin || "Thom";

@@ -133,6 +133,7 @@ interface MinionDashboardProps {
   onToggleWeeklyKidChore: (choreIndex: number, kidName: string, taskTitle: string) => void;
   getWeeklyKidsStatus: (choreIndex: number, taskTitle: string) => Record<string, boolean>;
   onExitMinionMode: () => void;
+  onUnpairKidDevice?: () => void;
   onKidSwitched?: (kidName: string) => void;
   formatDateKey: (year: number, month: number, day: number) => string;
   activeSyncWeek?: string;
@@ -166,6 +167,7 @@ export const MinionDashboard: React.FC<MinionDashboardProps> = ({
   onToggleWeeklyKidChore,
   getWeeklyKidsStatus,
   onExitMinionMode,
+  onUnpairKidDevice,
   onKidSwitched,
   formatDateKey,
   activeSyncWeek,
@@ -2595,7 +2597,11 @@ export const MinionDashboard: React.FC<MinionDashboardProps> = ({
           onUnpairDevice={(kName) => {
             setShowSettingsModal(false);
             unpairKid(kName || currentKid.name);
-            onExitMinionMode();
+            if (onUnpairKidDevice) {
+              onUnpairKidDevice();
+            } else {
+              onExitMinionMode();
+            }
           }}
           onSwitchToKid={
             viewingAsParent

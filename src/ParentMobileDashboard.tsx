@@ -31,7 +31,6 @@ import {
 } from "lucide-react";
 import { getChoreCanonicalKey, normalizeTaskName } from "./choreUtils";
 import { getKidRewardProfile } from "./rewardAccounts";
-import { ThemeToggle } from "./ThemeToggle";
 import { HouseholdSettingsModal, type SettingsTab } from "./HouseholdSettingsModal";
 import { HouseholdManageModal, type ManageTab } from "./HouseholdManageModal";
 import { unpairKid, broadcastLocalUpdate, subscribeToRealtimeSync } from "./firebaseSync";
@@ -589,7 +588,7 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
             </div>
           </div>
 
-          {/* Top Actions: Activity Feed, Camera, Theme & Settings Menu */}
+          {/* Top Actions: Activity Feed, Camera & Settings Menu */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Live Household Activity Feed Button */}
             <button
@@ -620,9 +619,6 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                 </span>
               )}
             </button>
-
-            {/* Theme Toggle Button */}
-            <ThemeToggle variant="compact" />
 
             {/* Household Settings Menu Button */}
             <button

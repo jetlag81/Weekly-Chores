@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-03 16:47:00
+> **Export Date**: 2026-12-04 12:33:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -6054,6 +6054,20 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 - Hardened `src/FirstLaunchWelcomeScreen.tsx` and `src/HouseholdSettingsModal.tsx` (removed pre-filled `"1234"` PIN and hardcoded `"0000"` bypass, disabled Welcome screen dismiss `✕` unless already onboarded).
 - Updated `weekly_chores_household_hub.tsx` & `src/MinionDashboard.tsx` to require explicit `household_device_onboarded_v1` / named session before bypassing Welcome (automatically pulling previously stuck kid installs back to the Welcome screen on update), added cold-launch `CapApp.getLaunchUrl()` + invite code redemption to native deep links, and wired `onUnpairKidDevice` to return to Welcome instead of Thom's Hub.
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 232
+**Date / Time**: 2026-12-04T12:33:00-06:00
+
+**User Request**:
+> In Daddio's Hub (mine), the light/dark theme button is right beside the settings button and is a bit redundant there. Let's remove it and only have it nested under settings.
+
+**Assistant Response**:
+- Removed the redundant `<ThemeToggle variant="compact" />` button (and unused import) from the top header bar in `src/ParentMobileDashboard.tsx`, keeping Light / Dark / System theme controls nested cleanly inside **Settings → Appearance** (`HouseholdSettingsModal.tsx`).
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` (triggering automatic wireless iOS TestFlight and Android App Tester updates).
+
 
 
 

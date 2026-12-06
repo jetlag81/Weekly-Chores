@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 17:10:00
+> **Export Date**: 2026-12-06 17:12:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -6273,3 +6273,16 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
   1. `onStartNewHousehold` now generates a unique isolated `householdId` (`household_<timestamp>_<rand>`) and clears stale local profiles/schedule/rewards so a new family (or a fresh-install test!) NEVER collides with or overwrites `household_family_hub` in Firestore.
   2. `handleCompleteCleanSlateOnboarding` now persists the new Administrator's `DeviceSession` (`parentName`, `isCoParent: false`, `householdId`, custom `parentPin`) and `household_device_onboarded_v1 = "true"` so the new admin stays locked to their own new hub on subsequent launches.
 - Verified production build (including the reversed swipe direction from Turn 243), deployed Firebase Hosting, and pushed to `origin/main` so fresh-install testing can be done safely in any Incognito browser window at `https://family-chores-hub.web.app` or via Factory Reset on a test device.
+
+
+---
+
+### Turn 245
+**Date / Time**: 2026-12-06T17:12:00-06:00
+
+**User Request**:
+> Sorry, I thought I had stopped that prompt before. The swipe direction didn't need to be reversed after all
+
+**Assistant Response**:
+- Restored natural carousel swipe direction (`Swipe Left → Next Day`, `Swipe Right → Previous Day`) in `src/ParentMobileDashboard.tsx`.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main`.

@@ -377,7 +377,7 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
     }
 
     const swipedRight = dx > 0;
-    const goingNext = swipedRight; // Swipe Right -> Next Day (moves day highlight right), Swipe Left -> Previous Day
+    const goingNext = !swipedRight; // Swipe Left -> Next Day, Swipe Right -> Previous Day (natural carousel physics)
     // 1. Slide current day card out in the direction of the swipe
     setDaySwipeAnimate(true);
     setDaySwipeOffset(swipedRight ? 220 : -220);

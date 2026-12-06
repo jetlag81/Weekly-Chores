@@ -55,6 +55,7 @@ import {
   subscribeToFirestoreSchedule,
   subscribeToFirestoreUserProfiles,
   subscribeToFirestoreRewardProfiles,
+  subscribeToFirestoreReminderRules,
   syncHouseholdSheetToFirestore,
   subscribeToFirestoreHouseholdSheet,
   getStoredFirebaseConfig,
@@ -2492,6 +2493,16 @@ function App({
         setProfilesVersion(v => v + 1);
       }
     });
+    const unsubReminders = subscribeToFirestoreReminderRules(householdId, (choreKey, remoteRule) => {
+      if (!choreKey || !remoteRule) return;
+      const title = remoteRule.choreTitle || choreKey;
+      const localRule = getChoreNudgeRule(title);
+      const localTs = Number(localRule?.updatedAt || 0);
+      const remoteTs = Number(remoteRule.updatedAt || 0);
+      if (localTs === 0 || remoteTs === 0 || remoteTs >= localTs) {
+        saveChoreNudgeRule(title, remoteRule as any, { skipCloudSync: true });
+      }
+    });
     const unsubSheet = subscribeToFirestoreHouseholdSheet(householdId, (remoteSheet) => {
       if (!remoteSheet || !onReplaceSheetData) return;
       try {
@@ -2507,6 +2518,7 @@ function App({
       if (unsubFirestore) unsubFirestore();
       if (unsubProfiles) unsubProfiles();
       if (unsubRewards) unsubRewards();
+      if (unsubReminders) unsubReminders();
       if (unsubSheet) unsubSheet();
     };
   }, [deviceSession == null ? void 0 : deviceSession.householdId]);

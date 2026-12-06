@@ -1,6 +1,7 @@
 package com.household.choreshub;
 
 import android.Manifest;
+import android.app.AlarmManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -144,6 +145,73 @@ public class LocalPushPlugin extends Plugin {
 
         JSObject ret = new JSObject();
         ret.put("sent", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void scheduleReminder(PluginCall call) {
+        String id = call.getString("id", "chore_reminder");
+        String title = call.getString("title", "Chore Reminder");
+        String body = call.getString("body", "");
+        long triggerAtMs = call.getLong("triggerAtMs", 0L);
+
+        if (triggerAtMs <= System.currentTimeMillis()) {
+            JSObject ret = new JSObject();
+            ret.put("scheduled", false);
+            call.resolve(ret);
+            return;
+        }
+
+        try {
+            Context ctx = getContext();
+            Intent intent = new Intent(ctx, ReminderReceiver.class);
+            intent.putExtra("id", id);
+            intent.putExtra("title", title);
+            intent.putExtra("body", body);
+
+            int reqCode = Math.abs(("rem_" + id).hashCode());
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                flags |= PendingIntent.FLAG_IMMUTABLE;
+            }
+            PendingIntent pendingIntent = PendingIntent.getBroadcast(ctx, reqCode, intent, flags);
+            AlarmManager alarmManager = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            if (alarmManager != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent);
+                } else {
+                    alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent);
+                }
+            }
+            JSObject ret = new JSObject();
+            ret.put("scheduled", true);
+            call.resolve(ret);
+        } catch (Exception e) {
+            JSObject ret = new JSObject();
+            ret.put("scheduled", false);
+            call.resolve(ret);
+        }
+    }
+
+    @PluginMethod
+    public void cancelReminder(PluginCall call) {
+        String id = call.getString("id", "chore_reminder");
+        try {
+            Context ctx = getContext();
+            Intent intent = new Intent(ctx, ReminderReceiver.class);
+            int reqCode = Math.abs(("rem_" + id).hashCode());
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                flags |= PendingIntent.FLAG_IMMUTABLE;
+            }
+            PendingIntent pendingIntent = PendingIntent.getBroadcast(ctx, reqCode, intent, flags);
+            AlarmManager alarmManager = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            if (alarmManager != null) {
+                alarmManager.cancel(pendingIntent);
+            }
+        } catch (Exception ignored) {}
+        JSObject ret = new JSObject();
+        ret.put("cancelled", true);
         call.resolve(ret);
     }
 }

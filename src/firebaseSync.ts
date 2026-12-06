@@ -436,6 +436,66 @@ export async function syncUserProfileToFirestore(
   }
 }
 
+// Sync a chore reminder alert rule (time, recurrence, one-time date, days, message) to Firestore
+export async function syncChoreReminderRuleToFirestore(
+  householdId: string,
+  choreKey: string,
+  rule: Record<string, any>
+): Promise<void> {
+  const { db } = initFirebase();
+  if (!db || !choreKey) return;
+
+  try {
+    const cleanKey = String(choreKey).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_");
+    const reminderRef = doc(db, "households", householdId, "reminders", cleanKey);
+    const sanitized: Record<string, any> = { choreKey: cleanKey };
+    Object.keys(rule || {}).forEach(k => {
+      if (rule[k] !== undefined) sanitized[k] = rule[k];
+    });
+    sanitized.updatedAt = rule?.updatedAt || Date.now();
+    const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 10000));
+    await Promise.race([
+      setDoc(reminderRef, sanitized, { merge: true }),
+      timeoutPromise
+    ]);
+  } catch (err) {
+    console.warn("Firestore chore reminder sync write skipped or timed out:", err);
+  }
+}
+
+// Subscribe to real-time Firestore chore reminder alert rules across all family devices
+export function subscribeToFirestoreReminderRules(
+  householdId: string,
+  onRemoteReminderUpdate: (choreKey: string, rule: Record<string, any>) => void
+): Unsubscribe | null {
+  const { db } = initFirebase();
+  if (!db) return null;
+
+  try {
+    const remindersCol = collection(db, "households", householdId, "reminders");
+    return onSnapshot(
+      remindersCol,
+      snapshot => {
+        snapshot.docChanges().forEach(change => {
+          if (change.type === "added" || change.type === "modified") {
+            const data = change.doc.data() || {};
+            const key = data.choreKey || change.doc.id;
+            if (key) {
+              onRemoteReminderUpdate(key, data);
+            }
+          }
+        });
+      },
+      err => {
+        console.warn("Firestore reminders subscription error:", err);
+      }
+    );
+  } catch (err) {
+    console.warn("Could not attach Firestore reminders listener:", err);
+    return null;
+  }
+}
+
 // Subscribe to real-time Firestore user profile updates across all family devices
 export function subscribeToFirestoreUserProfiles(
   householdId: string,

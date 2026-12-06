@@ -37,6 +37,7 @@ import { getKidRewardProfile } from "./rewardAccounts";
 import { HouseholdSettingsModal, type SettingsTab } from "./HouseholdSettingsModal";
 import { HouseholdManageModal, type ManageTab } from "./HouseholdManageModal";
 import { ParentMonthlyCalendarModal } from "./ParentMonthlyCalendarModal";
+import { ChoreRemindersModal } from "./ChoreRemindersModal";
 import { buildOnePageScheduleHtml, triggerOnePageSchedulePrint, type PrintableScheduleOptions } from "./printOnePageSchedule";
 import { unpairKid, broadcastLocalUpdate, subscribeToRealtimeSync } from "./firebaseSync";
 import { saveActivityEvent, playHouseholdRemoteChime } from "./activityFeed";
@@ -475,6 +476,9 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
   });
   const [showMonthlyCalendarModal, setShowMonthlyCalendarModal] = useState<boolean>(false);
   const [monthlyCalendarInitialMode, setMonthlyCalendarInitialMode] = useState<"calendar" | "autoassign">("calendar");
+  const [showRemindersModal, setShowRemindersModal] = useState<boolean>(false);
+  const [reminderTargetChore, setReminderTargetChore] = useState<string | null>(null);
+  const [remindersVersion, setRemindersVersion] = useState<number>(0);
   const [printPreviewOpts, setPrintPreviewOpts] = useState<PrintableScheduleOptions | null>(null);
   const [printWeeklyNotes, setPrintWeeklyNotes] = useState<string>("");
   const [printPreviewZoom, setPrintPreviewZoom] = useState<"fit" | "full">("fit");
@@ -491,6 +495,10 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
   useEffect(() => {
     if (onRegisterDismissModal) {
       onRegisterDismissModal(() => {
+        if (showRemindersModal) {
+          setShowRemindersModal(false);
+          return true;
+        }
         if (printPreviewOpts) {
           setPrintPreviewOpts(null);
           return true;
@@ -526,7 +534,7 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
         return false;
       });
     }
-  }, [printPreviewOpts, selectedChoreAction, showMonthlyCalendarModal, showKidsPickerModal, showManageModal, showSettingsModal, showPhotoInbox, selectedReviewProof, onRegisterDismissModal]);
+  }, [showRemindersModal, printPreviewOpts, selectedChoreAction, showMonthlyCalendarModal, showKidsPickerModal, showManageModal, showSettingsModal, showPhotoInbox, selectedReviewProof, onRegisterDismissModal]);
 
   const [photoRequestsVersion, setPhotoRequestsVersion] = useState<number>(0);
   const pendingPhotoCount = getPendingPhotoProofsCount();
@@ -1031,14 +1039,14 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
           <span className="text-[11px] font-extrabold text-slate-300 pl-1 shrink-0">
             Add / Edit:
           </span>
-          <div className="grid grid-cols-3 gap-1.5 flex-1">
+          <div className="grid grid-cols-4 gap-1.5 flex-1">
             <button
               type="button"
               onClick={() => {
                 setManageInitialTab("chores");
                 setShowManageModal(true);
               }}
-              className="py-1.5 px-2 rounded-xl bg-slate-900/80 hover:bg-indigo-600/25 border border-slate-700 hover:border-indigo-400/50 text-indigo-200 font-bold text-[11px] transition cursor-pointer text-center"
+              className="py-1.5 px-1.5 rounded-xl bg-slate-900/80 hover:bg-indigo-600/25 border border-slate-700 hover:border-indigo-400/50 text-indigo-200 font-bold text-[10px] sm:text-[11px] transition cursor-pointer text-center"
             >
               📋 Chores
             </button>
@@ -1048,7 +1056,7 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                 setManageInitialTab("members");
                 setShowManageModal(true);
               }}
-              className="py-1.5 px-2 rounded-xl bg-slate-900/80 hover:bg-indigo-600/25 border border-slate-700 hover:border-indigo-400/50 text-indigo-200 font-bold text-[11px] transition cursor-pointer text-center"
+              className="py-1.5 px-1.5 rounded-xl bg-slate-900/80 hover:bg-indigo-600/25 border border-slate-700 hover:border-indigo-400/50 text-indigo-200 font-bold text-[10px] sm:text-[11px] transition cursor-pointer text-center"
             >
               👥 Members
             </button>
@@ -1058,9 +1066,19 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                 setManageInitialTab("pets");
                 setShowManageModal(true);
               }}
-              className="py-1.5 px-2 rounded-xl bg-slate-900/80 hover:bg-amber-600/25 border border-slate-700 hover:border-amber-400/50 text-amber-200 font-bold text-[11px] transition cursor-pointer text-center"
+              className="py-1.5 px-1.5 rounded-xl bg-slate-900/80 hover:bg-amber-600/25 border border-slate-700 hover:border-amber-400/50 text-amber-200 font-bold text-[10px] sm:text-[11px] transition cursor-pointer text-center"
             >
               🐾 Pets
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setReminderTargetChore(null);
+                setShowRemindersModal(true);
+              }}
+              className="py-1.5 px-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 font-bold text-[10px] sm:text-[11px] transition cursor-pointer text-center"
+            >
+              ⏰ Alerts
             </button>
           </div>
         </div>
@@ -1581,6 +1599,16 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                                 Photo Asked ⏳
                               </span>
                             )}
+                            {(() => {
+                              const rem = getChoreNudgeRule(entry.taskTitle);
+                              if (!rem?.enabled || !rem.time) return null;
+                              return (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                  <Clock className="w-2.5 h-2.5" />
+                                  <span>{formatTime24To12(rem.time)}</span>
+                                </span>
+                              );
+                            })()}
                           </div>
                         </div>
                       </div>
@@ -2121,6 +2149,28 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                   <span className="text-[10px] opacity-80">{isDoneNow ? "Undo" : "✓"}</span>
                 </button>
 
+                {/* Set / Edit Reminder Alert for this Chore */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const title = selectedChoreAction.taskTitle;
+                    setSelectedChoreAction(null);
+                    setReminderTargetChore(title);
+                    setShowRemindersModal(true);
+                  }}
+                  className="w-full py-2.5 px-4 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 font-extrabold text-xs flex items-center justify-between transition cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-amber-400" />
+                    <span>
+                      {getChoreNudgeRule(selectedChoreAction.taskTitle)?.enabled
+                        ? `Reminder: ${formatTime24To12(getChoreNudgeRule(selectedChoreAction.taskTitle)?.time || "")}`
+                        : "Set Reminder Alert"}
+                    </span>
+                  </span>
+                  <span className="text-[10px] font-black">⏰</span>
+                </button>
+
                 {/* Quick Reassign Dropdown */}
                 {onUpdateChore && (
                   <div className="p-2.5 rounded-2xl bg-slate-800/70 border border-slate-700/80 flex items-center justify-between gap-2">
@@ -2270,6 +2320,26 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
           </div>
         );
       })()}
+
+      {/* Chore Reminder Alerts Modal (Specific Times, One-Time or Recurring) */}
+      {showRemindersModal && (
+        <ChoreRemindersModal
+          isOpen={showRemindersModal}
+          onClose={() => setShowRemindersModal(false)}
+          chores={
+            choreRows.length > 0
+              ? choreRows
+              : hubMasterChores.map((c: any, idx: number) => ({
+                  index_: c.index_ !== undefined ? c.index_ : idx,
+                  task: c.task || "",
+                  frequency: c.frequency
+                }))
+          }
+          initialChoreTitle={reminderTargetChore}
+          defaultDateKey={activeDay?.dateKey}
+          onRemindersUpdated={() => setRemindersVersion(v => v + 1)}
+        />
+      )}
 
       {/* Safe-Area In-App Print Week Preview Modal */}
       {printPreviewOpts && (() => {

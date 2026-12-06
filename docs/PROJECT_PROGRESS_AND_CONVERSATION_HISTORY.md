@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 17:12:00
+> **Export Date**: 2026-12-06 17:45:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -8,7 +8,12 @@
 
 ## Major Features & Engineering Milestones Delivered
 
-1. **Native Android PrintManager & iOS AirPrint Plugins + Safe-Area Print Week Preview** (android/app/src/main/java/com/household/choreshub/NativePrintPlugin.java, android/app/src/main/java/com/household/choreshub/MainActivity.java, ios/App/App/NativePrintPlugin.swift, ios/App/App/SceneDelegate.swift, ios/App/App.xcodeproj/project.pbxproj, src/printOnePageSchedule.ts, src/ParentMobileDashboard.tsx):
+1. **Chore Reminder Alerts (Specific Times, One-Time & Recurring, Cross-Device Firestore Sync & Native OS Scheduling)** (src/ChoreRemindersModal.tsx, src/choreNudgeRules.ts, src/firebaseSync.ts, src/pushNotificationService.ts, android/app/src/main/java/com/household/choreshub/LocalPushPlugin.java, android/app/src/main/java/com/household/choreshub/ReminderReceiver.java, android/app/src/main/AndroidManifest.xml, ios/App/App/LocalPushPlugin.swift, src/ParentMobileDashboard.tsx, weekly_chores_household_hub.tsx):
+   - Created `src/ChoreRemindersModal.tsx` allowing parents to configure per-chore reminder alerts with specific times (time picker + 6 quick presets), **One-Time** (exact date picker) or **Recurring** schedules (**Daily**, **Weekdays Mon–Fri**, **Custom Days of Week**), optional custom alert message, and quick On/Off toggles.
+   - Added real-time Firestore sync (`syncChoreReminderRuleToFirestore` / `subscribeToFirestoreReminderRules`) so reminder schedules sync across all parent and kid devices, plus native background alert scheduling on **iOS** (`UNCalendarNotificationTrigger`) and **Android** (`AlarmManager` + `ReminderReceiver`).
+   - Added **`⏰ Alerts`** in the Parent Hub quick bar, **`⏰ Set Reminder Alert`** inside the Chore Action Modal, and live `⏰` time badges on daily chore rows.
+
+2. **Native Android PrintManager & iOS AirPrint Plugins + Safe-Area Print Week Preview** (android/app/src/main/java/com/household/choreshub/NativePrintPlugin.java, android/app/src/main/java/com/household/choreshub/MainActivity.java, ios/App/App/NativePrintPlugin.swift, ios/App/App/SceneDelegate.swift, ios/App/App.xcodeproj/project.pbxproj, src/printOnePageSchedule.ts, src/ParentMobileDashboard.tsx):
    - Replaced the WebView-hijacking `window.open` print call with native Capacitor `NativePrint` plugins on both **Android** (`PrintManager` + `NA_LETTER.asLandscape()`) and **iOS** (`UIPrintInteractionController` + `UIMarkupTextPrintFormatter` `.landscape`) so printing never bounces out to Chrome or hides controls behind the status bar.
    - Renamed the button to **`Print Week`** and added a safe-area in-app **Print Week Preview** modal (`.modal-safe-area`, `max-h-full`, Android back-button support) with `Print / PDF` and `✕` controls.
 
@@ -6286,3 +6291,19 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 **Assistant Response**:
 - Restored natural carousel swipe direction (`Swipe Left → Next Day`, `Swipe Right → Previous Day`) in `src/ParentMobileDashboard.tsx`.
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main`.
+
+
+---
+
+### Turn 246
+**Date / Time**: 2026-12-06T17:45:00-06:00
+
+**User Request**:
+> Can we set up reminder alert functionality? Parents should be able to set reminder alerts for specific chores at specific times. Also add the ability to set recurrences or one-time.
+
+**Assistant Response**:
+- Built `src/ChoreRemindersModal.tsx` (`.modal-safe-area`, dark slate theme) letting parents set per-chore reminder alerts with custom time picker + 6 quick presets, **One-Time** (specific date) or **Recurring** (**Daily**, **Weekdays**, **Custom Days of Week**), optional custom message, and quick toggles.
+- Extended `src/choreNudgeRules.ts` and `src/firebaseSync.ts` with `recurrence`, `oneTimeDate`, auto-disable for one-time alerts after firing, live Firestore sync (`households/{id}/reminders`), and native push dispatch.
+- Added native background reminder scheduling on **iOS** (`LocalPushPlugin.swift` using `UNCalendarNotificationTrigger`) and **Android** (`LocalPushPlugin.java` + `ReminderReceiver.java` using `AlarmManager.setAndAllowWhileIdle` registered in `AndroidManifest.xml`), wired through `src/pushNotificationService.ts`.
+- Added **`⏰ Alerts`** in the Parent Hub quick bar, **`⏰ Set Reminder Alert`** in the Chore Action Modal, and `⏰` time badges on daily chore rows in `src/ParentMobileDashboard.tsx`.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.

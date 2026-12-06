@@ -2,17 +2,28 @@
 // Allows parents to configure scheduled reminders per chore (e.g. Empty Dishwasher at 4:30 PM before supper)
 // and automatically fires alerts to assigned kids if the task is still uncompleted.
 
-import { broadcastLocalUpdate } from "./firebaseSync";
+import {
+  broadcastLocalUpdate,
+  getStoredDeviceSession,
+  syncChoreReminderRuleToFirestore
+} from "./firebaseSync";
 import { sendParentNudge } from "./nudgeSystem";
 import { saveActivityEvent, playHouseholdRemoteChime } from "./activityFeed";
 import { getChoreCanonicalKey, normalizeTaskName } from "./choreUtils";
+import { sendDeviceNotification, syncNativeScheduledReminder, cancelNativeScheduledReminder } from "./pushNotificationService";
+
+export type ReminderRecurrence = "once" | "daily" | "weekdays" | "weekly" | "custom_days";
 
 export interface ChoreNudgeConfig {
   enabled: boolean;
   time: string; // 24-hour "HH:mm", e.g. "16:30"
+  recurrence?: ReminderRecurrence; // defaults to "daily"
+  oneTimeDate?: string; // "YYYY-MM-DD" when recurrence === "once"
+  days?: number[]; // [0..6] (0=Monday..6=Sunday) for "weekly" / "custom_days"
   targetWindow?: string; // e.g. "After School (3:30 PM – 5:30 PM)"
   message?: string; // e.g. "Friendly reminder to empty the dishwasher before supper! 🍽️"
-  days?: number[]; // [0..6] (0=Monday..6=Sunday) or undefined for all days chore is active
+  choreTitle?: string;
+  updatedAt?: number;
 }
 
 export interface AutoNudgeLogEntry {
@@ -129,22 +140,93 @@ export function getChoreNudgeRule(choreTitle: string): ChoreNudgeConfig | null {
   );
 }
 
-// 3. Save rule for a chore
-export function saveChoreNudgeRule(choreTitle: string, config: ChoreNudgeConfig): void {
+const SHORT_DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+export function formatRecurrenceSummary(rule?: ChoreNudgeConfig | null): string {
+  if (!rule) return "";
+  const rec = rule.recurrence || "daily";
+  if (rec === "once") {
+    return rule.oneTimeDate ? `One-Time (${rule.oneTimeDate})` : "One-Time";
+  }
+  if (rec === "weekdays") return "Weekdays (Mon–Fri)";
+  if (rec === "weekly" || rec === "custom_days") {
+    const days = Array.isArray(rule.days) && rule.days.length > 0 ? rule.days : [0];
+    return days.map(d => SHORT_DAY_LABELS[d] || "").filter(Boolean).join(", ");
+  }
+  return "Daily";
+}
+
+export function isReminderActiveOnDate(rule: ChoreNudgeConfig, dateKey: string): boolean {
+  if (!rule || !rule.enabled) return false;
+  const rec = rule.recurrence || "daily";
+  if (rec === "once") {
+    if (!rule.oneTimeDate) return true;
+    return rule.oneTimeDate === dateKey;
+  }
+  const parts = String(dateKey || "").split("-").map(Number);
+  if (parts.length !== 3) return true;
+  const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+  const jsDay = dt.getDay(); // 0=Sun..6=Sat
+  const monIdx = jsDay === 0 ? 6 : jsDay - 1; // 0=Mon..6=Sun
+
+  if (rec === "weekdays") {
+    return monIdx >= 0 && monIdx <= 4;
+  }
+  if (rec === "weekly" || rec === "custom_days") {
+    if (!Array.isArray(rule.days) || rule.days.length === 0) return true;
+    return rule.days.includes(monIdx);
+  }
+  return true;
+}
+
+// 3. Save rule for a chore (persists locally, syncs to Firestore, and schedules native OS alert)
+export function saveChoreNudgeRule(
+  choreTitle: string,
+  config: ChoreNudgeConfig,
+  options?: { skipCloudSync?: boolean }
+): void {
   if (typeof window === "undefined" || !choreTitle) return;
   try {
     const all = getAllChoreNudgeRules();
     const cKey = getChoreCanonicalKey(choreTitle);
-    all[cKey] = config;
+    const enriched: ChoreNudgeConfig = {
+      ...config,
+      recurrence: config.recurrence || "daily",
+      choreTitle: config.choreTitle || choreTitle,
+      updatedAt: options?.skipCloudSync ? (config.updatedAt || Date.now()) : Date.now()
+    };
+    all[cKey] = enriched;
     localStorage.setItem(STORAGE_KEY_NUDGE_RULES, JSON.stringify(all));
 
-    // Broadcast across windows and network
-    broadcastLocalUpdate({
-      type: "CHORE_NUDGE_RULE_UPDATED",
-      choreKey: cKey,
-      choreTitle,
-      config
-    });
+    window.dispatchEvent(
+      new CustomEvent("household_reminder_rules_updated", { detail: { choreKey: cKey, config: enriched } })
+    );
+
+    // Sync native OS scheduled alarm/notification on Android & iOS
+    if (enriched.enabled && enriched.time) {
+      syncNativeScheduledReminder({
+        id: cKey,
+        title: `⏰ Chore Reminder: ${enriched.choreTitle || choreTitle}`,
+        body: enriched.message || `Reminder for "${enriched.choreTitle || choreTitle}" (${formatTime24To12(enriched.time)})`,
+        time: enriched.time,
+        recurrence: enriched.recurrence || "daily",
+        oneTimeDate: enriched.oneTimeDate,
+        days: enriched.days
+      }).catch(() => {});
+    } else {
+      cancelNativeScheduledReminder(cKey).catch(() => {});
+    }
+
+    if (!options?.skipCloudSync) {
+      broadcastLocalUpdate({
+        type: "CHORE_NUDGE_RULE_UPDATED",
+        choreKey: cKey,
+        choreTitle,
+        config: enriched
+      });
+      const session = getStoredDeviceSession();
+      syncChoreReminderRuleToFirestore(session.householdId || "household_family_hub", cKey, enriched).catch(() => {});
+    }
   } catch (err) {
     console.error("Failed to save chore nudge rule:", err);
   }
@@ -215,6 +297,7 @@ export function evaluateAndDispatchAutoNudges(params: NudgeEvaluationParams): nu
 
     const rule = getChoreNudgeRule(item.taskTitle);
     if (!rule || !rule.enabled || !rule.time) return;
+    if (!isReminderActiveOnDate(rule, params.dateKey)) return;
 
     // Parse rule scheduled time
     const [ruleHStr, ruleMStr] = rule.time.split(":");
@@ -292,10 +375,22 @@ export function evaluateAndDispatchAutoNudges(params: NudgeEvaluationParams): nu
         dateKey: params.dateKey
       });
 
+      // Fire native/browser push notification too
+      sendDeviceNotification({
+        title: headline,
+        body: `${kidName}: ${customMsg}`,
+        tag: `reminder_${cKey}_${params.dateKey}`
+      }).catch(() => {});
+
       playHouseholdRemoteChime();
       params.onNudgeDispatched?.(kidName, item.taskTitle, time12);
       dispatchedCount++;
     });
+
+    // Auto-disable one-time reminders after firing so they don't re-trigger
+    if (rule.recurrence === "once" && dispatchedCount > 0) {
+      saveChoreNudgeRule(item.taskTitle, { ...rule, enabled: false });
+    }
   });
 
   return dispatchedCount;

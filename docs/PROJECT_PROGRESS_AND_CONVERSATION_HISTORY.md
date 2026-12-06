@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-04 12:33:00
+> **Export Date**: 2026-12-06 14:30:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -6067,6 +6067,20 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 **Assistant Response**:
 - Removed the redundant `<ThemeToggle variant="compact" />` button (and unused import) from the top header bar in `src/ParentMobileDashboard.tsx`, keeping Light / Dark / System theme controls nested cleanly inside **Settings → Appearance** (`HouseholdSettingsModal.tsx`).
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` (triggering automatic wireless iOS TestFlight and Android App Tester updates).
+
+
+---
+
+### Turn 233
+**Date / Time**: 2026-12-06T14:30:00-06:00
+
+**User Request**:
+> I don't see a chat access anywhere in Daddio's Hub
+
+**Assistant Response**:
+- Added the **Family Hub Chat** button (`MessageSquare` icon with live unread count badge) to the top header bar of `src/ParentMobileDashboard.tsx` and wired `onOpenChat={() => setShowChatDrawer(true)}` + `unreadChatCount={unreadChatCount}` from `weekly_chores_household_hub.tsx` so both Primary Parent (Daddio's Hub) and Co-Parent (Meghan's Hub) have instant 1-tap access to `FamilyChatDrawer`.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
 
 
 

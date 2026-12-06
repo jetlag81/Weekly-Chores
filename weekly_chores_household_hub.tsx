@@ -7157,6 +7157,8 @@ function App({
           }}
           onRestoreThomPreset={handleRestoreThomsPreset}
           onOpenSwitchDeviceRole={() => setShowFirstLaunchWelcome(true)}
+          onOpenChat={() => setShowChatDrawer(true)}
+          unreadChatCount={unreadChatCount}
           isBiWeeklyHereThisWeek={isBiWeeklyHereThisWeek}
           onToggleKidsWeek={handleConfirmToggleKidsWeek}
           onFactoryResetApp={() => {

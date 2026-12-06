@@ -27,7 +27,8 @@ import {
   Settings,
   Camera,
   Clock,
-  SlidersHorizontal
+  SlidersHorizontal,
+  MessageSquare
 } from "lucide-react";
 import { getChoreCanonicalKey, normalizeTaskName } from "./choreUtils";
 import { getKidRewardProfile } from "./rewardAccounts";
@@ -155,6 +156,8 @@ interface ParentMobileDashboardProps {
     patch: { name?: string; type?: string; routine?: string; care?: string; active?: boolean }
   ) => void;
   onDeletePet?: (rowIndex_: number, petName: string) => void;
+  onOpenChat?: () => void;
+  unreadChatCount?: number;
 }
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -211,7 +214,9 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
   onOpenMemberProfile,
   onAddPet,
   onUpdatePet,
-  onDeletePet
+  onDeletePet,
+  onOpenChat,
+  unreadChatCount = 0
 }) => {
   const [internalAdmin, setInternalAdmin] = useState<string>(() => getStoredActiveParentAdmin());
   const currentAdmin = activeParentAdminProp || internalAdmin;
@@ -590,6 +595,23 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
 
           {/* Top Actions: Activity Feed, Camera & Settings Menu */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Live Family Hub Chat Button */}
+            {onOpenChat && (
+              <button
+                type="button"
+                onClick={onOpenChat}
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition cursor-pointer relative"
+                title="Open Family Hub Chat"
+              >
+                <MessageSquare className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                {unreadChatCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center border-2 border-white dark:border-slate-900 font-mono shadow-xs animate-bounce">
+                    {unreadChatCount > 9 ? "9+" : unreadChatCount}
+                  </span>
+                )}
+              </button>
+            )}
+
             {/* Live Household Activity Feed Button */}
             <button
               type="button"

@@ -386,6 +386,8 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
   const [showMonthlyCalendarModal, setShowMonthlyCalendarModal] = useState<boolean>(false);
   const [monthlyCalendarInitialMode, setMonthlyCalendarInitialMode] = useState<"calendar" | "autoassign">("calendar");
   const [printPreviewOpts, setPrintPreviewOpts] = useState<PrintableScheduleOptions | null>(null);
+  const [printWeeklyNotes, setPrintWeeklyNotes] = useState<string>("");
+  const [printPreviewZoom, setPrintPreviewZoom] = useState<"fit" | "full">("fit");
   const [selectedChoreAction, setSelectedChoreAction] = useState<{
     kidName: string;
     taskTitle: string;
@@ -2150,61 +2152,109 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
       })()}
 
       {/* Safe-Area In-App Print Week Preview Modal */}
-      {printPreviewOpts && (
-        <div
-          className="fixed inset-0 z-50 modal-safe-area bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
-          onClick={() => setPrintPreviewOpts(null)}
-        >
-          <div
-            className="max-w-3xl w-full h-full max-h-full bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl overflow-hidden flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Safe Header (clear of status bar) */}
-            <div className="p-3.5 bg-slate-900 border-b border-slate-700/80 flex items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 flex items-center justify-center shrink-0">
-                  <Printer className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="text-sm font-black text-white leading-tight truncate">
-                    Print Week Preview
-                  </h3>
-                  <p className="text-[11px] text-slate-400 truncate">
-                    Week of {printPreviewOpts.weekLabel}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => triggerOnePageSchedulePrint(printPreviewOpts)}
-                  className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>Print / PDF</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPrintPreviewOpts(null)}
-                  className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs flex items-center justify-center cursor-pointer"
-                  aria-label="Close Print Preview"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
+      {printPreviewOpts && (() => {
+        const optsWithNotes: PrintableScheduleOptions = {
+          ...printPreviewOpts,
+          weeklyNotes: printWeeklyNotes
+        };
+        const previewHtml = buildOnePageScheduleHtml(optsWithNotes);
+        // Scale 1020x720 Letter Landscape sheet proportionally to fit narrow phone screens cleanly
+        const vw = typeof window !== "undefined" ? Math.min(window.innerWidth - 44, 720) : 340;
+        const fitScale = Math.min(1, Math.max(0.28, vw / 1020));
+        const activeScale = printPreviewZoom === "fit" ? fitScale : 0.72;
 
-            {/* Scrollable 1-Page Schedule Preview */}
-            <div className="flex-1 bg-white overflow-hidden">
-              <iframe
-                title="Weekly Schedule Print Preview"
-                srcDoc={buildOnePageScheduleHtml(printPreviewOpts)}
-                className="w-full h-full border-0 bg-white"
-              />
+        return (
+          <div
+            className="fixed inset-0 z-50 modal-safe-area bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+            onClick={() => setPrintPreviewOpts(null)}
+          >
+            <div
+              className="max-w-3xl w-full max-h-full bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl overflow-hidden flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Safe Header (clear of status bar) */}
+              <div className="p-3.5 bg-slate-900 border-b border-slate-700/80 flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 flex items-center justify-center shrink-0">
+                    <Printer className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-black text-white leading-tight truncate">
+                      Print Week Preview
+                    </h3>
+                    <p className="text-[11px] text-slate-400 truncate">
+                      Week of {printPreviewOpts.weekLabel}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setPrintPreviewZoom(z => (z === "fit" ? "full" : "fit"))}
+                    className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-[11px] transition cursor-pointer"
+                    title="Toggle Fit Page vs Zoomed Preview"
+                  >
+                    {printPreviewZoom === "fit" ? "Zoom +" : "Fit Page"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => triggerOnePageSchedulePrint(optsWithNotes)}
+                    className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>Print / PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPrintPreviewOpts(null)}
+                    className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs flex items-center justify-center cursor-pointer"
+                    aria-label="Close Print Preview"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              {/* Proportionate Letter Landscape Paper Preview */}
+              <div className="flex-1 overflow-auto bg-slate-950/80 p-3 flex justify-center items-start">
+                <div
+                  className="bg-white rounded-xl shadow-2xl border border-slate-700/60 overflow-hidden shrink-0"
+                  style={{
+                    width: `${Math.round(1020 * activeScale)}px`,
+                    height: `${Math.round(740 * activeScale)}px`
+                  }}
+                >
+                  <iframe
+                    title="Weekly Schedule Print Preview"
+                    srcDoc={previewHtml}
+                    className="border-0 bg-white block"
+                    style={{
+                      width: "1020px",
+                      height: "740px",
+                      transform: `scale(${activeScale})`,
+                      transformOrigin: "top left"
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Optional Weekly Notes Input (printed at bottom of the 1-page sheet) */}
+              <div className="p-3 bg-slate-900 border-t border-slate-800 space-y-1.5 shrink-0">
+                <label className="block text-[11px] font-extrabold text-slate-300">
+                  Weekly Notes &amp; Reminders <span className="text-slate-500 font-semibold">(optional — prints at bottom with blank lines)</span>
+                </label>
+                <textarea
+                  rows={2}
+                  value={printWeeklyNotes}
+                  onChange={(e) => setPrintWeeklyNotes(e.target.value)}
+                  placeholder="e.g. Pizza night Friday! Soccer practice Thursday at 6 PM..."
+                  className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs resize-none focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Monthly Calendar, Auto-Assign & Clear Schedule Modal */}
       {showMonthlyCalendarModal && onChangeMonth && onUpdateChore && onAutoAssignMonth && onClearMonth && (

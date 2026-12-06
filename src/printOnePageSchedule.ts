@@ -34,6 +34,7 @@ export interface PrintableScheduleOptions {
     kidsStatus: Record<string, boolean>;
   }>;
   getDisplayName: (rawName: string) => string;
+  weeklyNotes?: string;
 }
 
 const SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -56,7 +57,8 @@ export function buildOnePageScheduleHtml(opts: PrintableScheduleOptions): string
     getChoreStatus,
     presentKids,
     weeklyChecklistItems,
-    getDisplayName
+    getDisplayName,
+    weeklyNotes = ""
   } = opts;
 
   // Exclude individual multi-kid checklist chores from the daily grid since they appear in Weekly Checklists below
@@ -185,6 +187,31 @@ export function buildOnePageScheduleHtml(opts: PrintableScheduleOptions): string
     font-size: 10px;
     color: #475569;
   }
+  .notes-panel {
+    margin-top: 8px;
+    border: 1px solid #94a3b8;
+    border-radius: 6px;
+    padding: 8px 10px;
+    background: #ffffff;
+  }
+  .notes-panel h3 {
+    margin: 0 0 6px 0;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #334155;
+  }
+  .notes-text {
+    font-size: 11px;
+    color: #0f172a;
+    white-space: pre-wrap;
+    line-height: 1.5;
+    margin-bottom: 6px;
+  }
+  .notes-line {
+    border-bottom: 1px dashed #cbd5e1;
+    height: 18px;
+  }
   .print-btn-bar {
     display: flex;
     justify-content: flex-end;
@@ -233,6 +260,13 @@ export function buildOnePageScheduleHtml(opts: PrintableScheduleOptions): string
       <div style="font-size:11px;color:#334155;">Rooms inspected &amp; weekly chores verified:</div>
       <div class="signoff-line">Parent Signature &amp; Date</div>
     </div>
+  </div>
+  <div class="notes-panel">
+    <h3>Weekly Notes &amp; Family Reminders</h3>
+    ${weeklyNotes.trim() ? `<div class="notes-text">${escapeHtml(weeklyNotes.trim())}</div>` : ""}
+    <div class="notes-line"></div>
+    <div class="notes-line"></div>
+    <div class="notes-line"></div>
   </div>
 </body>
 </html>`;

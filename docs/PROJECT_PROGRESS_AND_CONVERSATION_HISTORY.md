@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 16:25:00
+> **Export Date**: 2026-12-06 16:36:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -6190,3 +6190,17 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 
 
 
+
+
+---
+
+### Turn 239
+**Date / Time**: 2026-12-06T16:36:00-06:00
+
+**User Request**:
+> It's better, but the view of it on the phone still isn't great. When I hit the Print button, it does show the preview and it looks good and prints good. Can we make the initial view more proportionate? Also, with so much space at the bottom, could we include a Notes section?
+
+**Assistant Response**:
+- Updated the **Print Week Preview** modal in `src/ParentMobileDashboard.tsx` to scale the 1020×740 Letter Landscape sheet proportionally to fit portrait phone screens (`Fit Page` / `Zoom +` toggle) on a clean dark slate backdrop.
+- Added a **Weekly Notes & Family Reminders** section with lined handwriting space to the bottom of the 1-page printable schedule (`src/printOnePageSchedule.ts`) plus an optional live notes input box inside the Print Week Preview modal so typed reminders print right alongside blank lines.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.

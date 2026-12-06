@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ContactPickerPlugin.class);
         registerPlugin(LocalPushPlugin.class);
+        registerPlugin(NativePrintPlugin.class);
         setTheme(R.style.AppTheme_NoActionBar);
         EdgeToEdge.enable(this);
         super.onCreate(savedInstanceState);

@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 15:56:00
+> **Export Date**: 2026-12-06 16:25:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -8,7 +8,11 @@
 
 ## Major Features & Engineering Milestones Delivered
 
-1. **Full Daily Assigned Chores (Kids & Parents), Present-Kids Weekly Checklist with `+ Add`, and 1-Page Printable Schedule** (src/printOnePageSchedule.ts, src/ParentMobileDashboard.tsx):
+1. **Native Android PrintManager & iOS AirPrint Plugins + Safe-Area Print Week Preview** (android/app/src/main/java/com/household/choreshub/NativePrintPlugin.java, android/app/src/main/java/com/household/choreshub/MainActivity.java, ios/App/App/NativePrintPlugin.swift, ios/App/App/SceneDelegate.swift, ios/App/App.xcodeproj/project.pbxproj, src/printOnePageSchedule.ts, src/ParentMobileDashboard.tsx):
+   - Replaced the WebView-hijacking `window.open` print call with native Capacitor `NativePrint` plugins on both **Android** (`PrintManager` + `NA_LETTER.asLandscape()`) and **iOS** (`UIPrintInteractionController` + `UIMarkupTextPrintFormatter` `.landscape`) so printing never bounces out to Chrome or hides controls behind the status bar.
+   - Renamed the button to **`Print Week`** and added a safe-area in-app **Print Week Preview** modal (`.modal-safe-area`, `max-h-full`, Android back-button support) with `Print / PDF` and `✕` controls.
+
+2. **Full Daily Assigned Chores (Kids & Parents), Present-Kids Weekly Checklist with `+ Add`, and 1-Page Printable Schedule** (src/printOnePageSchedule.ts, src/ParentMobileDashboard.tsx):
    - Fixed the Daily Assigned Chores list in `ParentMobileDashboard.tsx` to display **all** assigned chores for the selected day (both Kids and Parents, and both Daily and Weekly/Bi-Weekly scheduled chores like Curbside & Basement) instead of hiding parent-assigned and weekly chores, plus added a quick **Reassign To** dropdown inside the Chore Action Modal.
    - Filtered **Weekly Checklist Routines** to show only kids present for the active week (Full-Time + Bi-Weekly when in residence + any added guests) with a **`+ Add Casual / Bi-Weekly Kid for This Week`** button below.
    - Added `src/printOnePageSchedule.ts` and a **`🖨️ Print 1-Page`** button in the Parent Hub Schedule Tools Bar generating a crisp Letter Landscape 1-page printable weekly chore sheet.
@@ -6159,6 +6163,22 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 - Filtered **Weekly Checklist Routines** to show only kids present for the active week (Full-Time kids + Bi-Weekly kids when here + any manually added guests), with a **`+ Add Casual / Bi-Weekly Kid for This Week`** button and removable guest pills.
 - Created `src/printOnePageSchedule.ts` and added a **`Print 1-Page`** button to the Schedule Tools Bar for printing a clean 1-page Letter Landscape weekly schedule.
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 238
+**Date / Time**: 2026-12-06T16:25:00-06:00
+
+**User Request**:
+> When I click to print, it switches to the phone's browser and just stays on whatever page is currently open. When I go back to the app, it is displaying a schedule but any functionality is hidden behind the notification bar and I can't see the back, home, and app buttons. Take a screenshot so you can see. I also would like the button to say "Print Week" instead of "Print 1-page"
+
+**Assistant Response**:
+- Captured wireless Pixel screenshot showing `window.open` hijacking the Android WebView and hiding the top buttons behind the Pixel status bar.
+- Added native Capacitor `NativePrint` plugins on both Android (`NativePrintPlugin.java` using `android.print.PrintManager` in Letter Landscape, registered in `MainActivity.java`) and iOS (`NativePrintPlugin.swift` using `UIPrintInteractionController` in `.landscape`, registered in `SceneDelegate.swift` & `project.pbxproj`).
+- Renamed the button to **`Print Week`** and added a `.modal-safe-area` in-app **Print Week Preview** modal in `src/ParentMobileDashboard.tsx` (never leaves the app or touches the main WebView; `Print / PDF` invokes native PrintManager / AirPrint on phones and standard print dialog on desktop web).
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
 
 
 

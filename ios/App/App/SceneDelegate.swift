@@ -5,6 +5,7 @@ class HubBridgeViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(ContactPickerPlugin())
         bridge?.registerPluginInstance(LocalPushPlugin())
+        bridge?.registerPluginInstance(NativePrintPlugin())
     }
 
     override func viewDidLoad() {

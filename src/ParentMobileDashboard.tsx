@@ -37,7 +37,7 @@ import { getKidRewardProfile } from "./rewardAccounts";
 import { HouseholdSettingsModal, type SettingsTab } from "./HouseholdSettingsModal";
 import { HouseholdManageModal, type ManageTab } from "./HouseholdManageModal";
 import { ParentMonthlyCalendarModal } from "./ParentMonthlyCalendarModal";
-import { triggerOnePageSchedulePrint } from "./printOnePageSchedule";
+import { buildOnePageScheduleHtml, triggerOnePageSchedulePrint, type PrintableScheduleOptions } from "./printOnePageSchedule";
 import { unpairKid, broadcastLocalUpdate, subscribeToRealtimeSync } from "./firebaseSync";
 import { saveActivityEvent, playHouseholdRemoteChime } from "./activityFeed";
 import { ParentPhotoReviewModal } from "./ParentPhotoReviewModal";
@@ -385,6 +385,7 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
   });
   const [showMonthlyCalendarModal, setShowMonthlyCalendarModal] = useState<boolean>(false);
   const [monthlyCalendarInitialMode, setMonthlyCalendarInitialMode] = useState<"calendar" | "autoassign">("calendar");
+  const [printPreviewOpts, setPrintPreviewOpts] = useState<PrintableScheduleOptions | null>(null);
   const [selectedChoreAction, setSelectedChoreAction] = useState<{
     kidName: string;
     taskTitle: string;
@@ -398,6 +399,10 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
   useEffect(() => {
     if (onRegisterDismissModal) {
       onRegisterDismissModal(() => {
+        if (printPreviewOpts) {
+          setPrintPreviewOpts(null);
+          return true;
+        }
         if (selectedChoreAction) {
           setSelectedChoreAction(null);
           return true;
@@ -429,7 +434,7 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
         return false;
       });
     }
-  }, [selectedChoreAction, showMonthlyCalendarModal, showKidsPickerModal, showManageModal, showSettingsModal, showPhotoInbox, selectedReviewProof, onRegisterDismissModal]);
+  }, [printPreviewOpts, selectedChoreAction, showMonthlyCalendarModal, showKidsPickerModal, showManageModal, showSettingsModal, showPhotoInbox, selectedReviewProof, onRegisterDismissModal]);
 
   const [photoRequestsVersion, setPhotoRequestsVersion] = useState<number>(0);
   const pendingPhotoCount = getPendingPhotoProofsCount();
@@ -1237,7 +1242,7 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                     frequency: c.frequency,
                     targetDay: c.targetDay
                   }));
-                  triggerOnePageSchedulePrint({
+                  setPrintPreviewOpts({
                     householdName: `${getPreferredName(getUserProfile(currentAdmin), currentAdmin)}'s Hub`,
                     weekLabel,
                     activeWeekDays,
@@ -1254,7 +1259,7 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                 className="py-2 px-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-200 font-extrabold text-[11px] flex items-center justify-center gap-1 transition cursor-pointer shadow-xs"
               >
                 <Printer className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                <span>Print 1-Page</span>
+                <span>Print Week</span>
               </button>
               <button
                 type="button"
@@ -2143,6 +2148,63 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
           </div>
         );
       })()}
+
+      {/* Safe-Area In-App Print Week Preview Modal */}
+      {printPreviewOpts && (
+        <div
+          className="fixed inset-0 z-50 modal-safe-area bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+          onClick={() => setPrintPreviewOpts(null)}
+        >
+          <div
+            className="max-w-3xl w-full h-full max-h-full bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Safe Header (clear of status bar) */}
+            <div className="p-3.5 bg-slate-900 border-b border-slate-700/80 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 flex items-center justify-center shrink-0">
+                  <Printer className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-black text-white leading-tight truncate">
+                    Print Week Preview
+                  </h3>
+                  <p className="text-[11px] text-slate-400 truncate">
+                    Week of {printPreviewOpts.weekLabel}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => triggerOnePageSchedulePrint(printPreviewOpts)}
+                  className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs flex items-center gap-1.5 shadow-sm transition cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print / PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrintPreviewOpts(null)}
+                  className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs flex items-center justify-center cursor-pointer"
+                  aria-label="Close Print Preview"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            {/* Scrollable 1-Page Schedule Preview */}
+            <div className="flex-1 bg-white overflow-hidden">
+              <iframe
+                title="Weekly Schedule Print Preview"
+                srcDoc={buildOnePageScheduleHtml(printPreviewOpts)}
+                className="w-full h-full border-0 bg-white"
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Monthly Calendar, Auto-Assign & Clear Schedule Modal */}
       {showMonthlyCalendarModal && onChangeMonth && onUpdateChore && onAutoAssignMonth && onClearMonth && (

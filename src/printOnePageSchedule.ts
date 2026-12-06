@@ -1,5 +1,13 @@
 // Generates a clean 1-page Letter Landscape printable weekly chore schedule
-// Works on desktop browsers (popup print window) and mobile WebViews (in-app print overlay)
+// Uses native Android PrintManager / iOS AirPrint via Capacitor NativePrint plugin on phones,
+// and standard browser print dialog on desktop web.
+import { Capacitor, registerPlugin } from "@capacitor/core";
+
+interface NativePrintPluginInterface {
+  printHtml(options: { html: string; jobName?: string }): Promise<{ started: boolean }>;
+}
+
+const NativePrint = registerPlugin<NativePrintPluginInterface>("NativePrint");
 
 export interface PrintableWeekDay {
   dateKey: string;
@@ -200,10 +208,6 @@ export function buildOnePageScheduleHtml(opts: PrintableScheduleOptions): string
 </style>
 </head>
 <body>
-  <div class="print-btn-bar">
-    <button onclick="window.print()">🖨️ Print / Save PDF</button>
-    <button onclick="window.close()" style="background:#fff;color:#0f172a;">Close</button>
-  </div>
   <div class="header">
     <h1>${escapeHtml(householdName)} — Weekly Chore Schedule</h1>
     <div class="meta">Week of ${escapeHtml(weekLabel)}</div>
@@ -234,11 +238,23 @@ export function buildOnePageScheduleHtml(opts: PrintableScheduleOptions): string
 </html>`;
 }
 
-export function triggerOnePageSchedulePrint(opts: PrintableScheduleOptions): boolean {
+export async function triggerOnePageSchedulePrint(opts: PrintableScheduleOptions): Promise<boolean> {
   if (typeof window === "undefined") return false;
   const html = buildOnePageScheduleHtml(opts);
+  const jobName = `${opts.householdName} - Week of ${opts.weekLabel}`;
 
-  // Try opening a clean print popup (works great on desktop browsers)
+  // 1. Native Android / iOS Capacitor: invoke native PrintManager / AirPrint directly (NEVER hijacks WebView or opens Chrome!)
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await NativePrint.printHtml({ html, jobName });
+      return true;
+    } catch (err) {
+      console.warn("NativePrint failed:", err);
+      return false;
+    }
+  }
+
+  // 2. Desktop / Mobile Web Browser: open clean print popup or iframe
   const popup = window.open("", "_blank", "width=1100,height=780");
   if (popup) {
     popup.document.open();
@@ -253,8 +269,6 @@ export function triggerOnePageSchedulePrint(opts: PrintableScheduleOptions): boo
     return true;
   }
 
-  // Fallback for native Capacitor WebView (Android/iOS) where window.open is blocked:
-  // Use a hidden print iframe on the current document and invoke print()
   try {
     const existing = document.getElementById("chores-print-iframe");
     if (existing) existing.remove();

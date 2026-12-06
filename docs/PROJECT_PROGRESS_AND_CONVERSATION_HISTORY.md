@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 14:50:00
+> **Export Date**: 2026-12-06 15:18:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -8,7 +8,11 @@
 
 ## Major Features & Engineering Milestones Delivered
 
-1. **Firestore User Profile & Reward Account Sync Fix + Wizard Persistence** (src/rewardAccounts.ts, src/firebaseSync.ts, src/CleanSlateOnboardingModal.tsx, weekly_chores_household_hub.tsx):
+1. **Streamlined Daily Assigned Chores List & Chore Action Modal in Parent Hub** (src/ParentMobileDashboard.tsx):
+   - Replaced the heavy per-kid cards (Age, Residency, Wish strips, and 0/0 empty kid cards) under the day selector with a clean, flat **Daily Assigned Chores** list showing only the assigned chores for the selected day, who each chore is assigned to (colored name pill), and completion status (`Done ✓` / `Pending` with 1-tap checkbox toggle).
+   - Added a touch-friendly **Chore & Kid Quick Action Modal** (`.modal-safe-area` + Android back-button support) opened by tapping any chore row or kid pill: Mark Complete/Pending, Ask for Photo Proof (or View Photo Proof), Send Nudge, Send Praise, Open Kid's Page, and Rewards/Card.
+
+2. **Firestore User Profile & Reward Account Sync Fix + Wizard Persistence** (src/rewardAccounts.ts, src/firebaseSync.ts, src/CleanSlateOnboardingModal.tsx, weekly_chores_household_hub.tsx):
    - Wired the previously unattached `subscribeToFirestoreRewardProfiles` listener in `weekly_chores_household_hub.tsx` alongside `subscribeToFirestoreUserProfiles` with timestamp comparison (`remoteTs >= localTs`) so real cloud profiles & reward accounts always sync across devices and never get overwritten by stale records.
    - Changed `DEFAULT_KID_REWARD_PROFILES` placeholder timestamps from `Date.now()` to `0` so real Firestore/local reward accounts always win over defaults on fresh installs/reinstalls, and increased Firestore profile/reward write timeouts from 2.5s to 10s with `undefined` sanitization.
    - Updated `CleanSlateOnboardingModal.tsx` to preserve existing profile fields/avatars/reward platforms, save parent `paymentWallets` (Google Pay, Apple Pay, Interac) onto the admin profile, and keep dynamic age-tier calculation (`tierOverride: "auto"`).
@@ -6102,6 +6106,22 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
   3. Increased `syncUserProfileToFirestore` & `syncKidRewardProfileToFirestore` timeouts from 2.5s to 10s with `undefined` field sanitization in `src/firebaseSync.ts` so batch wizard saves never silently drop on mobile networks.
   4. Updated `src/CleanSlateOnboardingModal.tsx` to preserve existing profile fields/reward platforms, save parent `paymentWallets` (Google Pay, Apple Pay, Interac) to the admin `UserProfile`, and keep `tierOverride: "auto"` for dynamic birthday age calculation.
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 235
+**Date / Time**: 2026-12-06T15:18:00-06:00
+
+**User Request**:
+> You can take one now. I think this screen can be simplified. I don't need to see all of each kids' info here, just the assigned chores for the day, who it is assigned to and whether or not it is completed. I should be able to click on the chore/kids' name and open up a window where I can send a nudge or ask for a picture proof, etc.
+
+**Assistant Response**:
+- Paired wirelessly with Pixel 9 Pro (`192.168.0.204:45947`) via ADB Wireless Debugging and captured a live screenshot of Daddio's Hub.
+- Replaced the per-kid profile/wish cards under the Day Selector in `src/ParentMobileDashboard.tsx` with a flat **Daily Assigned Chores** list showing only each assigned chore for the selected day, the assigned kid's colored pill, quick completion toggle checkbox, and `Done ✓` / `Pending` badge.
+- Added a **Chore & Kid Quick Action Modal** (`.modal-safe-area`, back-button registered) triggered by tapping any chore row or kid pill: Toggle Completed/Pending, Ask for Photo Proof (or View Photo Proof), Send Nudge, Send Praise, Open Kid's Page, and Rewards/Card.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
 
 
 

@@ -350,12 +350,23 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
   const [showManageModal, setShowManageModal] = useState<boolean>(false);
   const [manageInitialTab, setManageInitialTab] = useState<ManageTab>("chores");
   const [showKidsPickerModal, setShowKidsPickerModal] = useState<boolean>(false);
+  const [selectedChoreAction, setSelectedChoreAction] = useState<{
+    kidName: string;
+    taskTitle: string;
+    choreIndex: number;
+    dateKey: string;
+    done: boolean;
+  } | null>(null);
   const [selectedReviewProof, setSelectedReviewProof] = useState<ChorePhotoProof | null>(null);
   const [showPhotoInbox, setShowPhotoInbox] = useState<boolean>(false);
 
   useEffect(() => {
     if (onRegisterDismissModal) {
       onRegisterDismissModal(() => {
+        if (selectedChoreAction) {
+          setSelectedChoreAction(null);
+          return true;
+        }
         if (showKidsPickerModal) {
           setShowKidsPickerModal(false);
           return true;
@@ -379,7 +390,7 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
         return false;
       });
     }
-  }, [showKidsPickerModal, showManageModal, showSettingsModal, showPhotoInbox, selectedReviewProof, onRegisterDismissModal]);
+  }, [selectedChoreAction, showKidsPickerModal, showManageModal, showSettingsModal, showPhotoInbox, selectedReviewProof, onRegisterDismissModal]);
 
   const [photoRequestsVersion, setPhotoRequestsVersion] = useState<number>(0);
   const pendingPhotoCount = getPendingPhotoProofsCount();
@@ -1110,293 +1121,165 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
           </div>
         </div>
 
-        {/* Daily Chores Grouped by Kid */}
-        <div className="space-y-3">
-          {allKidsList.map(kidName => {
+        {/* Streamlined Daily Assigned Chores List */}
+        {(() => {
+          const dayChoresFlat = allKidsList.flatMap(kidName => {
             const mem = familyMembers.find(m => m.name.toLowerCase() === kidName.toLowerCase());
-            const kidChores = choresByKidForSelectedDay[kidName] || [];
-            const doneCount = kidChores.filter(c => c.done).length;
-            const totalCount = kidChores.length;
-            const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
-            const isExpanded = !!expandedKids[kidName];
+            const kp = getUserProfile(kidName, mem);
+            const preferredName = getPreferredName(kp, kidName);
+            const items = choresByKidForSelectedDay[kidName] || [];
+            return items.map(item => ({
+              kidName,
+              preferredName,
+              color: mem?.color || "#6366F1",
+              choreIndex: item.choreIndex,
+              taskTitle: item.taskTitle,
+              done: item.done
+            }));
+          });
 
+          const totalDayChores = dayChoresFlat.length;
+          const completedDayChores = dayChoresFlat.filter(c => c.done).length;
+
+          if (totalDayChores === 0) {
             return (
-              <div
-                key={kidName}
-                className="bg-slate-800/90 border border-slate-700/80 rounded-2xl overflow-hidden shadow-md"
-              >
-                {/* Kid Card Header */}
-                <div className="p-3.5 flex items-center justify-between gap-3 border-b border-slate-700/50 bg-slate-800/50">
-                  <div
-                    onClick={() => toggleKidExpanded(kidName)}
-                    className="flex items-center gap-3 cursor-pointer flex-1"
-                  >
-                    <div
-                      className="w-10 h-10 rounded-xl font-black text-sm flex items-center justify-center shadow-inner shrink-0"
-                      style={{
-                        backgroundColor: mem?.color ? `${mem.color}25` : "#E0E7FF",
-                        color: mem?.color || "#4F46E5",
-                        border: `1.5px solid ${mem?.color || "#C7D2FE"}`
-                      }}
-                    >
-                      {kidName.substring(0, 2).toUpperCase()}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        {(() => {
-                          const kp = getUserProfile(kidName, mem);
-                          const pref = getPreferredName(kp, kidName);
-                          return (
-                            <h4 className="font-black text-white text-sm leading-tight">
-                              {pref}{kp.nickname ? <span className="text-slate-400 font-semibold text-xs ml-1">({kidName})</span> : null}
-                            </h4>
-                          );
-                        })()}
-                        {(() => {
-                          const profileAge = calculateAge(getUserProfile(kidName)?.birthday);
-                          const displayAge = profileAge ?? mem?.age;
-                          return displayAge ? (
-                            <span className="text-[10px] font-semibold text-slate-400 bg-slate-700/60 px-1.5 py-0.2 rounded">
-                              Age {displayAge}
-                            </span>
-                          ) : null;
-                        })()}
-                        <span
-                          className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${
-                            mem?.type === "biweekly"
-                              ? "bg-pink-500/20 text-pink-300 border border-pink-500/30"
-                              : "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
-                          }`}
-                        >
-                          {mem?.type === "biweekly" ? "Bi-Weekly" : "Full-Time"}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-slate-300 mt-0.5 flex items-center gap-1.5">
-                        <span className="font-extrabold text-white">
-                          {doneCount} / {totalCount} Done
-                        </span>
-                        <span className="text-slate-500">•</span>
-                        <span className={pct === 100 ? "text-emerald-400 font-bold" : "text-amber-400 font-bold"}>
-                          {pct}%
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Quick Praise ⭐, Nudge 🧹, and Digital Cards 🎁 Buttons */}
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => onOpenNudgeModal(kidName, "praise")}
-                      className="px-2 py-1 rounded-xl text-[11px] font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition flex items-center gap-1 cursor-pointer"
-                      title="Send Praise (Good Job GIF)"
-                    >
-                      <Sparkles className="w-3 h-3 text-emerald-400" />
-                      <span className="hidden xs:inline">Praise</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onOpenNudgeModal(kidName, "nudge")}
-                      className="px-2 py-1 rounded-xl text-[11px] font-bold bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 border border-orange-500/30 transition flex items-center gap-1 cursor-pointer"
-                      title="Send Nudge (Meh GIF)"
-                    >
-                      <Bell className="w-3 h-3 text-orange-400" />
-                      <span className="hidden xs:inline">Nudge</span>
-                    </button>
-                    {onOpenRewardModal && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenRewardModal(kidName)}
-                        className="px-2 py-1 rounded-xl text-[11px] font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition flex items-center gap-1 cursor-pointer"
-                        title={`Digital Cards & Reward Accounts for ${kidName}`}
-                      >
-                        <Gift className="w-3 h-3 text-amber-400" />
-                        <span className="hidden xs:inline">Cards</span>
-                      </button>
-                    )}
-                    {isPrimaryAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => onSwitchToMinionMode(kidName)}
-                        className="px-2 py-1 rounded-xl text-[11px] font-bold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 transition flex items-center gap-1 cursor-pointer"
-                        title={`Open ${kidName}'s Kid Page`}
-                      >
-                        <Users className="w-3 h-3 text-indigo-400" />
-                        <span className="hidden xs:inline">Page ↗</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => toggleKidExpanded(kidName)}
-                      className="w-7 h-7 rounded-lg text-slate-400 hover:text-white flex items-center justify-center transition cursor-pointer"
-                    >
-                      {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                    </button>
-                  </div>
+              <div className="bg-slate-800/70 border border-slate-700/70 rounded-2xl p-5 text-center space-y-1">
+                <div className="text-xs font-extrabold text-slate-300">
+                  No chores assigned for {FULL_DAY_NAMES[activeDay?.dayOfWeekIndex || 0]} ({MONTH_NAMES[activeDay?.month || 0]} {activeDay?.day})
                 </div>
-
-                {/* Progress Bar */}
-                <div className="w-full bg-slate-900/60 h-1 overflow-hidden">
-                  <div
-                    className={`h-full transition-all duration-300 ${
-                      pct === 100 ? "bg-emerald-500" : "bg-gradient-to-r from-amber-500 to-orange-500"
-                    }`}
-                    style={{ width: `${pct}%` }}
-                  />
+                <div className="text-[11px] text-slate-400">
+                  Tap another day above or open Manage → Chores to assign tasks.
                 </div>
+              </div>
+            );
+          }
 
-                {/* Top Wish Summary Strip (if kid has a wish) */}
-                {(() => {
-                  const kProfile = getKidRewardProfile(kidName);
-                  if (!kProfile?.topWish) return null;
+          return (
+            <div className="bg-slate-800/85 border border-slate-700/80 rounded-2xl overflow-hidden shadow-md">
+              {/* Compact Day Progress Header */}
+              <div className="px-3.5 py-2.5 bg-slate-800/60 border-b border-slate-700/60 flex items-center justify-between text-[11px]">
+                <span className="font-bold text-slate-300">
+                  {totalDayChores} Assigned Chore{totalDayChores === 1 ? "" : "s"}
+                </span>
+                <span className={`font-black ${completedDayChores === totalDayChores ? "text-emerald-400" : "text-amber-400"}`}>
+                  {completedDayChores} / {totalDayChores} Done
+                </span>
+              </div>
+
+              {/* Flat Assigned Chore Rows */}
+              <div className="divide-y divide-slate-700/50">
+                {dayChoresFlat.map(entry => {
+                  const proof = activeDay ? getPhotoProofForChore(activeDay.dateKey, entry.choreIndex, entry.kidName) : null;
+                  const photoRequested = activeDay ? hasPendingPhotoRequest(activeDay.dateKey, entry.choreIndex, entry.kidName) : false;
+
                   return (
                     <div
-                      onClick={() => onOpenRewardModal?.(kidName)}
-                      className="mx-3 my-2 py-1.5 px-2.5 rounded-xl bg-gradient-to-r from-amber-500/10 to-purple-500/10 border border-amber-500/20 text-[11px] text-amber-300 font-semibold flex items-center justify-between cursor-pointer hover:border-amber-400/40 transition"
-                      title="Click to view linked accounts and send digital gift card"
+                      key={`${entry.kidName}_${entry.choreIndex}_${entry.taskTitle}`}
+                      onClick={() => {
+                        if (!activeDay) return;
+                        setSelectedChoreAction({
+                          kidName: entry.kidName,
+                          taskTitle: entry.taskTitle,
+                          choreIndex: entry.choreIndex,
+                          dateKey: activeDay.dateKey,
+                          done: entry.done
+                        });
+                      }}
+                      className={`px-3.5 py-3 flex items-center justify-between gap-3 transition cursor-pointer ${
+                        entry.done
+                          ? "bg-emerald-950/15 hover:bg-emerald-950/25"
+                          : "hover:bg-slate-800/90"
+                      }`}
                     >
-                      <span className="truncate flex items-center gap-1.5">
-                        <span className="text-xs">🎁</span>
-                        <span className="font-extrabold text-white">Wish:</span> {kProfile.topWish}
-                      </span>
-                      <span className="text-amber-400 font-mono font-bold shrink-0 ml-1.5 flex items-center gap-0.5 text-[10px] bg-amber-500/20 px-1.5 py-0.5 rounded-md">
-                        <span>Send Card</span>
-                        <span>↗</span>
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        {/* Quick Complete Toggle Checkbox */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!activeDay) return;
+                            onToggleKidChore(
+                              activeDay.dateKey,
+                              entry.choreIndex,
+                              entry.kidName,
+                              entry.taskTitle,
+                              selectedDayIdx
+                            );
+                          }}
+                          className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition cursor-pointer ${
+                            entry.done
+                              ? "bg-emerald-500 text-slate-950 font-black shadow-xs"
+                              : "border-2 border-slate-500 hover:border-amber-400 bg-slate-900/50"
+                          }`}
+                          title={entry.done ? "Mark Pending" : "Mark Completed"}
+                          aria-label={entry.done ? `Mark ${entry.taskTitle} pending` : `Mark ${entry.taskTitle} done`}
+                        >
+                          {entry.done && <Check className="w-4 h-4 stroke-[3]" />}
+                        </button>
+
+                        {/* Chore Title & Assigned Kid Pill */}
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={`text-xs font-extrabold truncate ${
+                              entry.done ? "line-through text-slate-400" : "text-white"
+                            }`}
+                          >
+                            {entry.taskTitle}
+                          </div>
+                          <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                            <span
+                              className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full"
+                              style={{
+                                backgroundColor: `${entry.color}22`,
+                                color: entry.color,
+                                border: `1px solid ${entry.color}45`
+                              }}
+                            >
+                              <span
+                                className="w-1.5 h-1.5 rounded-full"
+                                style={{ backgroundColor: entry.color }}
+                              />
+                              <span>{entry.preferredName}</span>
+                            </span>
+                            {proof && (
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                                  proof.verified
+                                    ? "bg-emerald-500/20 text-emerald-300"
+                                    : proof.redoRequested
+                                    ? "bg-rose-500/20 text-rose-300"
+                                    : "bg-indigo-500/20 text-indigo-300"
+                                }`}
+                              >
+                                {proof.verified ? "Photo ⭐" : proof.redoRequested ? "Redo 🔄" : "Photo 📸"}
+                              </span>
+                            )}
+                            {!proof && photoRequested && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/20 text-amber-300">
+                                Photo Asked ⏳
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Completion Status Pill */}
+                      <span
+                        className={`text-[10px] font-black px-2.5 py-1 rounded-full shrink-0 ${
+                          entry.done
+                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                            : "bg-slate-700/60 text-slate-300 border border-slate-600/50"
+                        }`}
+                      >
+                        {entry.done ? "Done ✓" : "Pending"}
                       </span>
                     </div>
                   );
-                })()}
-
-                {/* Expandable Chore List */}
-                {isExpanded && (
-                  <div className="p-2 space-y-1.5">
-                    {kidChores.length === 0 ? (
-                      <div className="p-3 text-center text-xs text-slate-400 font-medium">
-                        No assigned chores for {kidName} on this day.
-                      </div>
-                    ) : (
-                      kidChores.map(item => {
-                        const proof = getPhotoProofForChore(activeDay.dateKey, item.choreIndex, kidName);
-
-                        return (
-                          <div
-                            key={`${item.choreIndex}_${item.taskTitle}`}
-                            onClick={() =>
-                              onToggleKidChore(
-                                activeDay.dateKey,
-                                item.choreIndex,
-                                kidName,
-                                item.taskTitle,
-                                selectedDayIdx
-                              )
-                            }
-                            className={`p-2.5 rounded-xl border transition cursor-pointer flex items-center justify-between gap-3 ${
-                              item.done
-                                ? "bg-emerald-950/20 border-emerald-500/30 text-emerald-200"
-                                : "bg-slate-900/40 border-slate-700/60 hover:border-slate-600 text-slate-200"
-                            }`}
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <div
-                                className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition ${
-                                  item.done
-                                    ? "bg-emerald-500 text-slate-950 font-black"
-                                    : "border-2 border-slate-500 hover:border-amber-400"
-                                }`}
-                              >
-                                {item.done && <Check className="w-4 h-4 stroke-[3]" />}
-                              </div>
-                              <div className="flex flex-col min-w-0">
-                                <span
-                                  className={`text-xs font-semibold truncate ${
-                                    item.done ? "line-through text-slate-400" : "text-white"
-                                  }`}
-                                >
-                                  {item.taskTitle}
-                                </span>
-                                {(() => {
-                                  const nudgeRule = getChoreNudgeRule(item.taskTitle);
-                                  if (!nudgeRule?.enabled) return null;
-                                  return (
-                                    <span className="text-[10px] text-amber-300/90 font-medium flex items-center gap-1 mt-0.5">
-                                      <Clock className="w-2.5 h-2.5 text-amber-400" />
-                                      <span>Nudge: {formatTime24To12(nudgeRule.time)}</span>
-                                      {nudgeRule.targetWindow && (
-                                        <span className="text-slate-400 hidden xs:inline">• {nudgeRule.targetWindow}</span>
-                                      )}
-                                    </span>
-                                  );
-                                })()}
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              {proof ? (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setSelectedReviewProof(proof);
-                                  }}
-                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-bold flex items-center gap-1 border transition cursor-pointer shrink-0 ${
-                                    proof.verified
-                                      ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
-                                      : proof.redoRequested
-                                      ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
-                                      : "bg-indigo-500/20 text-indigo-300 border-indigo-500/40 hover:bg-indigo-500/30"
-                                  }`}
-                                  title="Click to view and approve photo proof"
-                                >
-                                  <Camera className="w-3 h-3" />
-                                  <span>{proof.verified ? "Photo ⭐" : proof.redoRequested ? "Redo 🔄" : "Photo 📸"}</span>
-                                </button>
-                              ) : item.done ? (
-                                (() => {
-                                  const isRequested = hasPendingPhotoRequest(activeDay.dateKey, item.choreIndex, kidName);
-                                  return isRequested ? (
-                                    <span
-                                      className="px-2 py-0.5 rounded-lg text-[10px] font-bold flex items-center gap-1 bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0"
-                                      title="Photo proof requested from kid"
-                                    >
-                                      <Camera className="w-3 h-3 text-amber-400" />
-                                      <span>Photo Asked ⏳</span>
-                                    </span>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleRequestPhoto(kidName, item.taskTitle, item.choreIndex, activeDay.dateKey);
-                                      }}
-                                      className="px-2 py-0.5 rounded-lg text-[10px] font-bold flex items-center gap-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition cursor-pointer shrink-0"
-                                      title="Request a live photo proof from kid"
-                                    >
-                                      <Camera className="w-3 h-3 text-amber-400" />
-                                      <span>Request Photo</span>
-                                    </button>
-                                  );
-                                })()
-                              ) : null}
-                              <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
-                                  item.done
-                                    ? "bg-emerald-500/20 text-emerald-300"
-                                    : "bg-slate-700/50 text-slate-400"
-                                }`}
-                              >
-                                {item.done ? "Done ✓" : "Pending"}
-                              </span>
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                )}
+                })}
               </div>
-            );
-          })}
-        </div>
+            </div>
+          );
+        })()}
 
         {/* Weekly Household Checklists (Tidy Bedrooms, Laundry, Pets) */}
         <div className="bg-slate-800/90 border border-slate-700/80 rounded-2xl overflow-hidden shadow-md">
@@ -1733,6 +1616,220 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
           </div>
         </div>
       )}
+
+      {/* Chore & Kid Quick Action Modal (Nudge, Praise, Request Photo Proof, Toggle Complete, Kid Page) */}
+      {selectedChoreAction && (() => {
+        const mem = familyMembers.find(
+          m => m.name.toLowerCase() === selectedChoreAction.kidName.toLowerCase()
+        );
+        const kp = getUserProfile(selectedChoreAction.kidName, mem);
+        const prefName = getPreferredName(kp, selectedChoreAction.kidName);
+        const accentColor = mem?.color || "#6366F1";
+        const currentKidItems = choresByKidForSelectedDay[selectedChoreAction.kidName] || [];
+        const liveItem = currentKidItems.find(
+          c => c.choreIndex === selectedChoreAction.choreIndex && c.taskTitle === selectedChoreAction.taskTitle
+        );
+        const isDoneNow = liveItem ? liveItem.done : selectedChoreAction.done;
+        const proof = getPhotoProofForChore(
+          selectedChoreAction.dateKey,
+          selectedChoreAction.choreIndex,
+          selectedChoreAction.kidName
+        );
+        const photoRequested = hasPendingPhotoRequest(
+          selectedChoreAction.dateKey,
+          selectedChoreAction.choreIndex,
+          selectedChoreAction.kidName
+        );
+
+        return (
+          <div
+            className="fixed inset-0 z-50 modal-safe-area bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setSelectedChoreAction(null)}
+          >
+            <div
+              className="max-w-sm w-full max-h-full overflow-y-auto bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="p-4 border-b border-slate-800 flex items-start justify-between gap-3 bg-slate-900/95">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div
+                    className="w-10 h-10 rounded-2xl font-black text-sm flex items-center justify-center shrink-0 shadow-inner"
+                    style={{
+                      backgroundColor: `${accentColor}25`,
+                      color: accentColor,
+                      border: `1.5px solid ${accentColor}60`
+                    }}
+                  >
+                    {selectedChoreAction.kidName.substring(0, 2).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-black text-white leading-snug">
+                      {selectedChoreAction.taskTitle}
+                    </h3>
+                    <div className="flex items-center gap-1.5 mt-1 flex-wrap text-[11px]">
+                      <span className="font-bold text-slate-300">
+                        Assigned to <strong className="text-white">{prefName}</strong>
+                      </span>
+                      <span className="text-slate-600">•</span>
+                      <span
+                        className={`font-black ${
+                          isDoneNow ? "text-emerald-400" : "text-amber-400"
+                        }`}
+                      >
+                        {isDoneNow ? "Done ✓" : "Pending"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedChoreAction(null)}
+                  className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs flex items-center justify-center shrink-0 cursor-pointer"
+                  aria-label="Close chore actions"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="p-4 space-y-2.5">
+                {/* Toggle Completion */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToggleKidChore(
+                      selectedChoreAction.dateKey,
+                      selectedChoreAction.choreIndex,
+                      selectedChoreAction.kidName,
+                      selectedChoreAction.taskTitle,
+                      selectedDayIdx
+                    );
+                    setSelectedChoreAction(prev => (prev ? { ...prev, done: !isDoneNow } : null));
+                  }}
+                  className={`w-full py-3 px-4 rounded-2xl font-black text-xs flex items-center justify-between transition cursor-pointer border ${
+                    isDoneNow
+                      ? "bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700"
+                      : "bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500 shadow-sm"
+                  }`}
+                >
+                  <span className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>{isDoneNow ? "Mark as Pending" : "Mark Chore Completed"}</span>
+                  </span>
+                  <span className="text-[10px] opacity-80">{isDoneNow ? "Undo" : "✓"}</span>
+                </button>
+
+                {/* Request or Review Photo Proof */}
+                {proof ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedChoreAction(null);
+                      setSelectedReviewProof(proof);
+                    }}
+                    className="w-full py-3 px-4 rounded-2xl bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/40 text-indigo-200 font-extrabold text-xs flex items-center justify-between transition cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Camera className="w-4 h-4 text-indigo-400" />
+                      <span>View &amp; Review Photo Proof</span>
+                    </span>
+                    <span className="text-[10px] font-black">
+                      {proof.verified ? "Verified ⭐" : proof.redoRequested ? "Redo 🔄" : "Inspect →"}
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={photoRequested}
+                    onClick={() => {
+                      handleRequestPhoto(
+                        selectedChoreAction.kidName,
+                        selectedChoreAction.taskTitle,
+                        selectedChoreAction.choreIndex,
+                        selectedChoreAction.dateKey
+                      );
+                    }}
+                    className={`w-full py-3 px-4 rounded-2xl border font-extrabold text-xs flex items-center justify-between transition ${
+                      photoRequested
+                        ? "bg-amber-500/15 border-amber-500/30 text-amber-300 cursor-default"
+                        : "bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/40 text-amber-200 cursor-pointer"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Camera className="w-4 h-4 text-amber-400" />
+                      <span>{photoRequested ? "Photo Proof Requested" : "Ask for Photo Proof"}</span>
+                    </span>
+                    <span className="text-[10px] font-black">{photoRequested ? "Pending ⏳" : "📸"}</span>
+                  </button>
+                )}
+
+                {/* Nudge & Praise Row */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const k = selectedChoreAction.kidName;
+                      setSelectedChoreAction(null);
+                      onOpenNudgeModal(k, "nudge");
+                    }}
+                    className="py-2.5 px-3 rounded-2xl bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/40 text-orange-200 font-extrabold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Bell className="w-3.5 h-3.5 text-orange-400" />
+                    <span>Send Nudge</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const k = selectedChoreAction.kidName;
+                      setSelectedChoreAction(null);
+                      onOpenNudgeModal(k, "praise");
+                    }}
+                    className="py-2.5 px-3 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-200 font-extrabold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Send Praise</span>
+                  </button>
+                </div>
+
+                {/* Secondary Links: Kid Page & Digital Cards */}
+                {(isPrimaryAdmin || onOpenRewardModal) && (
+                  <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800">
+                    {isPrimaryAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const k = selectedChoreAction.kidName;
+                          setSelectedChoreAction(null);
+                          onSwitchToMinionMode(k);
+                        }}
+                        className="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-indigo-300 font-bold text-[11px] flex items-center justify-center gap-1.5 transition cursor-pointer"
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        <span>{prefName}&apos;s Page ↗</span>
+                      </button>
+                    )}
+                    {onOpenRewardModal && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const k = selectedChoreAction.kidName;
+                          setSelectedChoreAction(null);
+                          onOpenRewardModal(k);
+                        }}
+                        className="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-bold text-[11px] flex items-center justify-center gap-1.5 transition cursor-pointer"
+                      >
+                        <Gift className="w-3.5 h-3.5" />
+                        <span>Rewards / Card</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Household Manage Modal (Add & Edit Chores, Members & Pets) */}
       {showManageModal && (

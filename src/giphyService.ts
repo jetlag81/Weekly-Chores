@@ -624,6 +624,21 @@ export async function testGiphyApiKey(
   }
 }
 
+/**
+ * Fetches a random G-rated "reminder" GIF from Giphy (uses 3-hour search cache & rate-limiter)
+ * with graceful fallback to curated nudge GIFs if offline or quota-limited.
+ */
+export async function getRandomReminderGif(): Promise<string> {
+  try {
+    const results = await searchFamilyGiphyGifs("reminder", 20);
+    if (results && results.length > 0) {
+      const pick = results[Math.floor(Math.random() * results.length)];
+      if (pick?.url) return pick.url;
+    }
+  } catch {}
+  return getRandomMehGif();
+}
+
 // Initial bootstrap: load persistent queues, only prefetch if quota allows and queues empty
 if (typeof window !== "undefined") {
   loadQueuesFromStorage();

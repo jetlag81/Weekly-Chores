@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 17:45:00
+> **Export Date**: 2026-12-06 17:55:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -6306,4 +6306,21 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 - Extended `src/choreNudgeRules.ts` and `src/firebaseSync.ts` with `recurrence`, `oneTimeDate`, auto-disable for one-time alerts after firing, live Firestore sync (`households/{id}/reminders`), and native push dispatch.
 - Added native background reminder scheduling on **iOS** (`LocalPushPlugin.swift` using `UNCalendarNotificationTrigger`) and **Android** (`LocalPushPlugin.java` + `ReminderReceiver.java` using `AlarmManager.setAndAllowWhileIdle` registered in `AndroidManifest.xml`), wired through `src/pushNotificationService.ts`.
 - Added **`⏰ Alerts`** in the Parent Hub quick bar, **`⏰ Set Reminder Alert`** in the Chore Action Modal, and `⏰` time badges on daily chore rows in `src/ParentMobileDashboard.tsx`.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 247
+**Date / Time**: 2026-12-06T17:55:00-06:00
+
+**User Request**:
+> Can we have the alert target only the person assigned to the chore for that day? Also, can we look up "Reminder" GIF's from Giphy and add one randomly to the alert?
+
+**Assistant Response**:
+- Added `getRandomReminderGif()` in `src/giphyService.ts` querying Giphy for G-rated `"reminder"` GIFs (with 3-hour caching and fallback) and attached a random Reminder GIF to every chore reminder alert in `src/choreNudgeRules.ts`.
+- Tightened reminder targeting in `src/choreNudgeRules.ts` (`syncDeviceNativeRemindersForToday` + `evaluateAndDispatchAutoNudges`) so:
+  1. Unassigned chores never send alerts.
+  2. Each reminder targets **only** the person explicitly assigned to that chore for that day.
+  3. Native OS push notifications & background alarms are scheduled/fired **only** on the device belonging to that assigned person (and cancelled on all other devices).
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.

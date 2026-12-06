@@ -11,6 +11,8 @@ import { sendParentNudge } from "./nudgeSystem";
 import { saveActivityEvent, playHouseholdRemoteChime } from "./activityFeed";
 import { getChoreCanonicalKey, normalizeTaskName } from "./choreUtils";
 import { sendDeviceNotification, syncNativeScheduledReminder, cancelNativeScheduledReminder } from "./pushNotificationService";
+import { getRandomReminderGif } from "./giphyService";
+import { getStoredActiveParentAdmin } from "./userProfiles";
 
 export type ReminderRecurrence = "once" | "daily" | "weekdays" | "weekly" | "custom_days";
 
@@ -202,18 +204,9 @@ export function saveChoreNudgeRule(
       new CustomEvent("household_reminder_rules_updated", { detail: { choreKey: cKey, config: enriched } })
     );
 
-    // Sync native OS scheduled alarm/notification on Android & iOS
-    if (enriched.enabled && enriched.time) {
-      syncNativeScheduledReminder({
-        id: cKey,
-        title: `⏰ Chore Reminder: ${enriched.choreTitle || choreTitle}`,
-        body: enriched.message || `Reminder for "${enriched.choreTitle || choreTitle}" (${formatTime24To12(enriched.time)})`,
-        time: enriched.time,
-        recurrence: enriched.recurrence || "daily",
-        oneTimeDate: enriched.oneTimeDate,
-        days: enriched.days
-      }).catch(() => {});
-    } else {
+    // If disabled, immediately cancel any native OS alarm on this device
+    // (Active alarms are scheduled per-device ONLY for chores assigned to that device's user via syncDeviceNativeRemindersForToday)
+    if (!enriched.enabled) {
       cancelNativeScheduledReminder(cKey).catch(() => {});
     }
 
@@ -283,16 +276,67 @@ export interface NudgeEvaluationParams {
   onNudgeDispatched?: (kidName: string, choreTitle: string, time: string) => void;
 }
 
+function getCurrentDeviceOwnerName(): string {
+  const session = getStoredDeviceSession();
+  if (session.role === "kid" && session.kidName) {
+    return session.kidName.trim().toLowerCase();
+  }
+  return String(session.parentName || getStoredActiveParentAdmin() || "").trim().toLowerCase();
+}
+
+/**
+ * Schedules native Android/iOS background reminder alerts ONLY for chores assigned
+ * to THIS device's logged-in user for today, and cancels alerts for chores assigned to others.
+ */
+export function syncDeviceNativeRemindersForToday(
+  dateKey: string,
+  dayChores: Array<{
+    choreIndex: number;
+    taskTitle: string;
+    who: string;
+    done: boolean;
+    kidsDone?: Record<string, boolean>;
+  }>
+): void {
+  const deviceOwner = getCurrentDeviceOwnerName();
+  if (!deviceOwner) return;
+
+  dayChores.forEach(item => {
+    const cKey = getChoreCanonicalKey(item.taskTitle);
+    const rule = getChoreNudgeRule(item.taskTitle);
+    const whoLower = String(item.who || "").trim().toLowerCase();
+    const isAssignedToMe = Boolean(whoLower) && (whoLower === deviceOwner || whoLower.includes(deviceOwner));
+
+    if (!rule || !rule.enabled || !rule.time || item.done || !isAssignedToMe || !isReminderActiveOnDate(rule, dateKey)) {
+      cancelNativeScheduledReminder(cKey).catch(() => {});
+      return;
+    }
+
+    syncNativeScheduledReminder({
+      id: cKey,
+      title: `⏰ Chore Reminder: ${item.taskTitle}`,
+      body: rule.message || `Friendly reminder to ${item.taskTitle} (${formatTime24To12(rule.time)})!`,
+      time: rule.time,
+      recurrence: "once",
+      oneTimeDate: dateKey
+    }).catch(() => {});
+  });
+}
+
 export function evaluateAndDispatchAutoNudges(params: NudgeEvaluationParams): number {
   const now = params.now || new Date();
   const currentHours = now.getHours();
   const currentMinutes = now.getMinutes();
   const currentMinutesFromMidnight = currentHours * 60 + currentMinutes;
+  const deviceOwner = getCurrentDeviceOwnerName();
+
+  // Keep native OS background alarms synced strictly to this device's assigned chores for today
+  syncDeviceNativeRemindersForToday(params.dateKey, params.dayChores);
 
   let dispatchedCount = 0;
 
   params.dayChores.forEach(item => {
-    // If chore is already done, no need to nudge!
+    // If chore is already done, no need to remind!
     if (item.done) return;
 
     const rule = getChoreNudgeRule(item.taskTitle);
@@ -313,77 +357,96 @@ export function evaluateAndDispatchAutoNudges(params: NudgeEvaluationParams): nu
 
     const cKey = getChoreCanonicalKey(item.taskTitle);
 
-    // Identify target kids
+    // Strictly target ONLY the person explicitly assigned to this chore for that day
     const who = (item.who || "").trim();
+    if (!who) return; // Unassigned chore -> do NOT alert anyone
+
     const whoLower = who.toLowerCase();
+    let targetMembers: string[] = [];
 
-    let targetKids: string[] = [];
-
-    if (whoLower === "all kids" || whoLower === "each child" || whoLower === "all non-casual" || whoLower === "kids rotation") {
-      targetKids = params.familyMembers
+    if (whoLower === "parents") {
+      targetMembers = params.familyMembers
+        .filter(m => {
+          const r = String(m.role || "").toLowerCase();
+          return r.includes("parent") || r.includes("overseer") || r.includes("supreme");
+        })
+        .map(m => m.name);
+    } else if (whoLower === "all kids" || whoLower === "each child" || whoLower === "all non-casual") {
+      targetMembers = params.familyMembers
         .filter(m => {
           const r = String(m.role || "").toLowerCase();
           return !r.includes("overseer") && !r.includes("supreme") && !r.includes("parent");
         })
         .map(m => m.name);
-    } else if (who) {
-      targetKids = [who];
     } else {
-      // Default to all kids if unassigned
-      targetKids = params.familyMembers
-        .filter(m => m.type !== "casual" && !String(m.role || "").toLowerCase().includes("parent"))
-        .map(m => m.name);
+      targetMembers = [who];
     }
 
-    targetKids.forEach(kidName => {
-      // Check if this kid already completed their individual part (e.g. bedroom check)
-      if (item.kidsDone && item.kidsDone[kidName]) return;
+    targetMembers.forEach(targetName => {
+      // Check if this member already completed their individual part
+      if (item.kidsDone && item.kidsDone[targetName]) return;
 
-      // Check if already nudged today
-      if (hasNudgeBeenSentToday(params.dateKey, cKey, kidName)) return;
+      // Check if already reminded today
+      if (hasNudgeBeenSentToday(params.dateKey, cKey, targetName)) return;
 
-      // Dispatch auto-nudge!
+      // Record sent log immediately to prevent duplicate concurrent dispatches
       const time12 = formatTime24To12(rule.time);
-      const customMsg = rule.message || `Friendly reminder to ${item.taskTitle} (${time12})!`;
-      const headline = `⏰ ${item.taskTitle} (${time12})`;
-
-      sendParentNudge({
-        targetKid: kidName,
-        type: "nudge",
-        headline,
-        message: customMsg,
-        fromParent: "Parents Thom & Meghan"
-      });
-
-      // Record sent log
       recordNudgeSent({
         id: `auto_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         dateKey: params.dateKey,
         choreKey: cKey,
-        kidName,
+        kidName: targetName,
         timestamp: Date.now(),
         timeSent: time12
       });
+
+      const customMsg = rule.message || `Friendly reminder to ${item.taskTitle} (${time12})!`;
+      const headline = `⏰ ${item.taskTitle} (${time12})`;
+      const isThisDevicesAssignee = Boolean(deviceOwner) && targetName.toLowerCase().trim() === deviceOwner;
+
+      // Fetch a random G-rated "reminder" GIF from Giphy and attach it to the alert!
+      getRandomReminderGif()
+        .then((gifUrl) => {
+          sendParentNudge({
+            targetKid: targetName,
+            type: "nudge",
+            headline,
+            message: customMsg,
+            fromParent: "Chore Reminder ⏰",
+            gifUrl
+          });
+        })
+        .catch(() => {
+          sendParentNudge({
+            targetKid: targetName,
+            type: "nudge",
+            headline,
+            message: customMsg,
+            fromParent: "Chore Reminder ⏰"
+          });
+        });
+
+      // Only fire the local OS push notification on the assigned person's own device!
+      if (isThisDevicesAssignee) {
+        sendDeviceNotification({
+          title: headline,
+          body: customMsg,
+          tag: `reminder_${cKey}_${params.dateKey}`
+        }).catch(() => {});
+        playHouseholdRemoteChime();
+      }
 
       // Log activity event
       saveActivityEvent({
         id: `act-nudge-${Date.now()}`,
         timestamp: Date.now(),
-        kidName,
-        taskTitle: `⏰ Auto-nudge sent for "${item.taskTitle}" (${time12})`,
+        kidName: targetName,
+        taskTitle: `⏰ Reminder sent to ${targetName} for "${item.taskTitle}" (${time12})`,
         action: "nudge",
         dateKey: params.dateKey
       });
 
-      // Fire native/browser push notification too
-      sendDeviceNotification({
-        title: headline,
-        body: `${kidName}: ${customMsg}`,
-        tag: `reminder_${cKey}_${params.dateKey}`
-      }).catch(() => {});
-
-      playHouseholdRemoteChime();
-      params.onNudgeDispatched?.(kidName, item.taskTitle, time12);
+      params.onNudgeDispatched?.(targetName, item.taskTitle, time12);
       dispatchedCount++;
     });
 

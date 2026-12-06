@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 16:36:00
+> **Export Date**: 2026-12-06 16:43:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -6203,4 +6203,18 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 **Assistant Response**:
 - Updated the **Print Week Preview** modal in `src/ParentMobileDashboard.tsx` to scale the 1020×740 Letter Landscape sheet proportionally to fit portrait phone screens (`Fit Page` / `Zoom +` toggle) on a clean dark slate backdrop.
 - Added a **Weekly Notes & Family Reminders** section with lined handwriting space to the bottom of the 1-page printable schedule (`src/printOnePageSchedule.ts`) plus an optional live notes input box inside the Print Week Preview modal so typed reminders print right alongside blank lines.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 240
+**Date / Time**: 2026-12-06T16:43:00-06:00
+
+**User Request**:
+> Much better. Just needs an adjustment in the Zoomed mode. I can pan to the right, but the very left side is cut off and I can't pan any further that way. Take a screenshot.
+
+**Assistant Response**:
+- Captured wireless Pixel screenshot confirming `flex justify-center` inside the `overflow-auto` preview container clipped the left edge of the zoomed 1-page schedule.
+- Replaced `flex justify-center items-start` with a standard block `overflow-auto` container and `mx-auto` on the white paper card in `src/ParentMobileDashboard.tsx` so `Fit Page` stays centered while `Zoom +` pans cleanly all the way to the left edge.
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.

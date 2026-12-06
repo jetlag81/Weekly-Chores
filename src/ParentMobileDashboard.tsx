@@ -2216,9 +2216,9 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
               </div>
 
               {/* Proportionate Letter Landscape Paper Preview */}
-              <div className="flex-1 overflow-auto bg-slate-950/80 p-3 flex justify-center items-start">
+              <div className="flex-1 overflow-auto bg-slate-950/80 p-3">
                 <div
-                  className="bg-white rounded-xl shadow-2xl border border-slate-700/60 overflow-hidden shrink-0"
+                  className="mx-auto bg-white rounded-xl shadow-2xl border border-slate-700/60 overflow-hidden"
                   style={{
                     width: `${Math.round(1020 * activeScale)}px`,
                     height: `${Math.round(740 * activeScale)}px`

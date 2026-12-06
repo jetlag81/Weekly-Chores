@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 16:51:00
+> **Export Date**: 2026-12-06 16:58:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -6231,4 +6231,17 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 **Assistant Response**:
 - Added horizontal left/right touch swipe navigation (`handleDaySwipeStart` / `handleDaySwipeEnd` with `touch-pan-y` and vertical-scroll guard) to the Daily Assigned Chores area (both populated and empty-day cards) in `src/ParentMobileDashboard.tsx`.
 - Swiping left advances to the next day (and rolls seamlessly from Sunday into next week's Monday); swiping right moves to the previous day (and rolls from Monday back to previous week's Sunday).
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 242
+**Date / Time**: 2026-12-06T16:58:00-06:00
+
+**User Request**:
+> It works, but can we make it visually smoother? Can the whole section move with the swipe so it feels like I'm actually doing something?
+
+**Assistant Response**:
+- Upgraded the Daily Assigned Chores swipe gesture in `src/ParentMobileDashboard.tsx` with live 1:1 finger-tracking (`translate3d` + subtle opacity fade on `onTouchMove`), snap-back spring if released early, and a smooth slide-out → slide-in transition (`cubic-bezier(0.22, 1, 0.36, 1)`) when switching days.
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.

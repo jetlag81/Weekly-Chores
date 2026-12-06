@@ -326,41 +326,93 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
 
   const activeDay = activeWeekDays[selectedDayIdx] || activeWeekDays[0];
 
-  // Left/right swipe gesture handler for navigating between days in the Daily Assigned Chores area
-  const daySwipeTouchRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  // Left/right swipe gesture with live finger-tracking & slide-in/out animation
+  const daySwipeTouchRef = useRef<{ x: number; y: number; locked: "x" | "y" | null } | null>(null);
+  const [daySwipeOffset, setDaySwipeOffset] = useState<number>(0);
+  const [daySwipeOpacity, setDaySwipeOpacity] = useState<number>(1);
+  const [daySwipeAnimate, setDaySwipeAnimate] = useState<boolean>(false);
+
   const handleDaySwipeStart = (e: React.TouchEvent) => {
     if (e.touches.length !== 1) return;
     const t = e.touches[0];
-    daySwipeTouchRef.current = { x: t.clientX, y: t.clientY, time: Date.now() };
+    daySwipeTouchRef.current = { x: t.clientX, y: t.clientY, locked: null };
+    setDaySwipeAnimate(false);
   };
-  const handleDaySwipeEnd = (e: React.TouchEvent) => {
-    const start = daySwipeTouchRef.current;
-    daySwipeTouchRef.current = null;
-    if (!start || e.changedTouches.length === 0) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - start.x;
-    const dy = t.clientY - start.y;
-    const dt = Date.now() - start.time;
-    // Require a clear horizontal swipe (>48px, mostly horizontal, under 800ms) so vertical scrolling stays untouched
-    if (dt > 800 || Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
 
-    if (dx < 0) {
-      // Swipe Left -> Next Day (rolls over to next week's Monday if on Sunday)
-      if (selectedDayIdx < activeWeekDays.length - 1) {
-        setSelectedDayIdx(selectedDayIdx + 1);
-      } else if (onShiftWeek) {
-        onShiftWeek(1);
-        setSelectedDayIdx(0);
-      }
-    } else {
-      // Swipe Right -> Previous Day (rolls over to previous week's Sunday if on Monday)
-      if (selectedDayIdx > 0) {
-        setSelectedDayIdx(selectedDayIdx - 1);
-      } else if (onShiftWeek) {
-        onShiftWeek(-1);
-        setSelectedDayIdx(Math.max(0, activeWeekDays.length - 1));
-      }
+  const handleDaySwipeMove = (e: React.TouchEvent) => {
+    const st = daySwipeTouchRef.current;
+    if (!st || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const dx = t.clientX - st.x;
+    const dy = t.clientY - st.y;
+
+    if (!st.locked) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      st.locked = Math.abs(dx) > Math.abs(dy) * 1.1 ? "x" : "y";
     }
+    if (st.locked !== "x") return;
+
+    const clamped = Math.max(-160, Math.min(160, dx));
+    setDaySwipeOffset(clamped);
+    setDaySwipeOpacity(Math.max(0.45, 1 - Math.abs(clamped) / 300));
+  };
+
+  const handleDaySwipeEnd = (e: React.TouchEvent) => {
+    const st = daySwipeTouchRef.current;
+    daySwipeTouchRef.current = null;
+    if (!st || st.locked !== "x" || e.changedTouches.length === 0) {
+      setDaySwipeAnimate(true);
+      setDaySwipeOffset(0);
+      setDaySwipeOpacity(1);
+      return;
+    }
+
+    const dx = e.changedTouches[0].clientX - st.x;
+    if (Math.abs(dx) < 52) {
+      // Spring back cleanly if swipe didn't pass threshold
+      setDaySwipeAnimate(true);
+      setDaySwipeOffset(0);
+      setDaySwipeOpacity(1);
+      return;
+    }
+
+    const goingNext = dx < 0;
+    // 1. Slide current day card out
+    setDaySwipeAnimate(true);
+    setDaySwipeOffset(goingNext ? -220 : 220);
+    setDaySwipeOpacity(0);
+
+    setTimeout(() => {
+      // 2. Switch day (with seamless week rollover)
+      if (goingNext) {
+        if (selectedDayIdx < activeWeekDays.length - 1) {
+          setSelectedDayIdx(selectedDayIdx + 1);
+        } else if (onShiftWeek) {
+          onShiftWeek(1);
+          setSelectedDayIdx(0);
+        }
+      } else {
+        if (selectedDayIdx > 0) {
+          setSelectedDayIdx(selectedDayIdx - 1);
+        } else if (onShiftWeek) {
+          onShiftWeek(-1);
+          setSelectedDayIdx(Math.max(0, activeWeekDays.length - 1));
+        }
+      }
+
+      // 3. Position incoming day card slightly off-side and glide smoothly into center
+      setDaySwipeAnimate(false);
+      setDaySwipeOffset(goingNext ? 72 : -72);
+      setDaySwipeOpacity(0.25);
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setDaySwipeAnimate(true);
+          setDaySwipeOffset(0);
+          setDaySwipeOpacity(1);
+        });
+      });
+    }, 130);
   };
 
   // Accordion state for kid chore cards:
@@ -1368,29 +1420,47 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
           const totalDayChores = dayChoresFlat.length;
           const completedDayChores = dayChoresFlat.filter(c => c.done).length;
 
+          const swipeCardStyle: React.CSSProperties = {
+            transform: `translate3d(${daySwipeOffset}px, 0, 0)`,
+            opacity: daySwipeOpacity,
+            transition: daySwipeAnimate
+              ? "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out"
+              : "none",
+            willChange: "transform, opacity"
+          };
+
           if (totalDayChores === 0) {
             return (
-              <div
-                onTouchStart={handleDaySwipeStart}
-                onTouchEnd={handleDaySwipeEnd}
-                className="touch-pan-y bg-slate-800/70 border border-slate-700/70 rounded-2xl p-5 text-center space-y-1 select-none"
-              >
-                <div className="text-xs font-extrabold text-slate-300">
-                  No chores assigned for {FULL_DAY_NAMES[activeDay?.dayOfWeekIndex || 0]} ({MONTH_NAMES[activeDay?.month || 0]} {activeDay?.day})
-                </div>
-                <div className="text-[11px] text-slate-400">
-                  Swipe left/right for another day, or tap Auto-Assign above.
+              <div className="overflow-hidden rounded-2xl">
+                <div
+                  onTouchStart={handleDaySwipeStart}
+                  onTouchMove={handleDaySwipeMove}
+                  onTouchEnd={handleDaySwipeEnd}
+                  onTouchCancel={handleDaySwipeEnd}
+                  style={swipeCardStyle}
+                  className="touch-pan-y bg-slate-800/70 border border-slate-700/70 rounded-2xl p-5 text-center space-y-1 select-none"
+                >
+                  <div className="text-xs font-extrabold text-slate-300">
+                    No chores assigned for {FULL_DAY_NAMES[activeDay?.dayOfWeekIndex || 0]} ({MONTH_NAMES[activeDay?.month || 0]} {activeDay?.day})
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Swipe left/right for another day, or tap Auto-Assign above.
+                  </div>
                 </div>
               </div>
             );
           }
 
           return (
-            <div
-              onTouchStart={handleDaySwipeStart}
-              onTouchEnd={handleDaySwipeEnd}
-              className="touch-pan-y bg-slate-800/85 border border-slate-700/80 rounded-2xl overflow-hidden shadow-md"
-            >
+            <div className="overflow-hidden rounded-2xl">
+              <div
+                onTouchStart={handleDaySwipeStart}
+                onTouchMove={handleDaySwipeMove}
+                onTouchEnd={handleDaySwipeEnd}
+                onTouchCancel={handleDaySwipeEnd}
+                style={swipeCardStyle}
+                className="touch-pan-y bg-slate-800/85 border border-slate-700/80 rounded-2xl overflow-hidden shadow-md"
+              >
               {/* Compact Day Progress Header */}
               <div className="px-3.5 py-2.5 bg-slate-800/60 border-b border-slate-700/60 flex items-center justify-between text-[11px]">
                 <span className="font-bold text-slate-300">
@@ -1527,6 +1597,7 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                     </div>
                   );
                 })}
+              </div>
               </div>
             </div>
           );

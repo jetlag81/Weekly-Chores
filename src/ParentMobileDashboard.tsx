@@ -28,13 +28,16 @@ import {
   Camera,
   Clock,
   SlidersHorizontal,
-  MessageSquare
+  MessageSquare,
+  Printer,
+  Plus
 } from "lucide-react";
 import { getChoreCanonicalKey, normalizeTaskName } from "./choreUtils";
 import { getKidRewardProfile } from "./rewardAccounts";
 import { HouseholdSettingsModal, type SettingsTab } from "./HouseholdSettingsModal";
 import { HouseholdManageModal, type ManageTab } from "./HouseholdManageModal";
 import { ParentMonthlyCalendarModal } from "./ParentMonthlyCalendarModal";
+import { triggerOnePageSchedulePrint } from "./printOnePageSchedule";
 import { unpairKid, broadcastLocalUpdate, subscribeToRealtimeSync } from "./firebaseSync";
 import { saveActivityEvent, playHouseholdRemoteChime } from "./activityFeed";
 import { ParentPhotoReviewModal } from "./ParentPhotoReviewModal";
@@ -372,6 +375,14 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
   const [showManageModal, setShowManageModal] = useState<boolean>(false);
   const [manageInitialTab, setManageInitialTab] = useState<ManageTab>("chores");
   const [showKidsPickerModal, setShowKidsPickerModal] = useState<boolean>(false);
+  const [showAddWeekKidPicker, setShowAddWeekKidPicker] = useState<boolean>(false);
+  const [extraWeekKidsByWeek, setExtraWeekKidsByWeek] = useState<Record<string, string[]>>(() => {
+    try {
+      const raw = localStorage.getItem("weekly_chores_extra_week_kids_v1");
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return {};
+  });
   const [showMonthlyCalendarModal, setShowMonthlyCalendarModal] = useState<boolean>(false);
   const [monthlyCalendarInitialMode, setMonthlyCalendarInitialMode] = useState<"calendar" | "autoassign">("calendar");
   const [selectedChoreAction, setSelectedChoreAction] = useState<{
@@ -574,6 +585,51 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
 
     return result;
   }, [activeDay, monthSchedule, hubMasterChores, allKidsList, getChoreStatus]);
+
+  // Kids present for the active week: Full-Time kids + Bi-Weekly kids (if here this week) + manually added guests
+  const extraKidsForActiveWeek = useMemo(
+    () => extraWeekKidsByWeek[activeSyncWeek] || [],
+    [extraWeekKidsByWeek, activeSyncWeek]
+  );
+
+  const presentKidsForWeek = useMemo(() => {
+    return allKidsList.filter(kidName => {
+      const mem = familyMembers.find(m => m.name.toLowerCase() === kidName.toLowerCase());
+      const mType = String(mem?.type || "regular").toLowerCase();
+      if (mType === "regular") return true;
+      if (mType === "biweekly" && isBiWeeklyHereThisWeek) return true;
+      if (extraKidsForActiveWeek.some(ek => ek.toLowerCase() === kidName.toLowerCase())) return true;
+      return false;
+    });
+  }, [allKidsList, familyMembers, isBiWeeklyHereThisWeek, extraKidsForActiveWeek]);
+
+  const absentKidsForWeek = useMemo(() => {
+    const presentSet = new Set(presentKidsForWeek.map(k => k.toLowerCase()));
+    return allKidsList.filter(k => !presentSet.has(k.toLowerCase()));
+  }, [allKidsList, presentKidsForWeek]);
+
+  const handleAddExtraKidForWeek = (kidName: string) => {
+    setExtraWeekKidsByWeek(prev => {
+      const cur = prev[activeSyncWeek] || [];
+      if (cur.some(k => k.toLowerCase() === kidName.toLowerCase())) return prev;
+      const next = { ...prev, [activeSyncWeek]: [...cur, kidName] };
+      try {
+        localStorage.setItem("weekly_chores_extra_week_kids_v1", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const handleRemoveExtraKidForWeek = (kidName: string) => {
+    setExtraWeekKidsByWeek(prev => {
+      const cur = prev[activeSyncWeek] || [];
+      const next = { ...prev, [activeSyncWeek]: cur.filter(k => k.toLowerCase() !== kidName.toLowerCase()) };
+      try {
+        localStorage.setItem("weekly_chores_extra_week_kids_v1", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
 
   // Weekly checklist items (e.g. Tidy Bedrooms, Personal Laundry)
   const weeklyChecklistItems = useMemo(() => {
@@ -1147,9 +1203,9 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
               );
             })}
           </div>
-          {/* Schedule Tools Bar: Month Calendar, Auto-Assign, Clear Month */}
+          {/* Schedule Tools Bar: Month Calendar, Auto-Assign, Print 1-Page, Clear Month */}
           {onAutoAssignMonth && onClearMonth && onUpdateChore && (
-            <div className="grid grid-cols-3 gap-1.5 mt-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mt-2">
               <button
                 type="button"
                 onClick={() => {
@@ -1175,6 +1231,34 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
               <button
                 type="button"
                 onClick={() => {
+                  const sourceRows = choreRows.length > 0 ? choreRows : hubMasterChores.map((c: any, i: number) => ({
+                    index_: c.index_ !== undefined ? c.index_ : i,
+                    task: c.task || "",
+                    frequency: c.frequency,
+                    targetDay: c.targetDay
+                  }));
+                  triggerOnePageSchedulePrint({
+                    householdName: `${getPreferredName(getUserProfile(currentAdmin), currentAdmin)}'s Hub`,
+                    weekLabel,
+                    activeWeekDays,
+                    choreRows: sourceRows,
+                    getChoreStatus,
+                    presentKids: presentKidsForWeek,
+                    weeklyChecklistItems,
+                    getDisplayName: (rawName: string) => {
+                      const mem = familyMembers.find(m => m.name.toLowerCase() === rawName.toLowerCase());
+                      return getPreferredName(getUserProfile(rawName, mem), rawName);
+                    }
+                  });
+                }}
+                className="py-2 px-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-200 font-extrabold text-[11px] flex items-center justify-center gap-1 transition cursor-pointer shadow-xs"
+              >
+                <Printer className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <span>Print 1-Page</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   const y = selectedYearProp ?? new Date().getFullYear();
                   const m = selectedMonthProp ?? new Date().getMonth();
                   if (window.confirm(`Clear all chore assignments and completions for ${MONTH_NAMES[m]} ${y}?`)) {
@@ -1190,22 +1274,52 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
           )}
         </div>
 
-        {/* Streamlined Daily Assigned Chores List */}
+        {/* Streamlined Daily Assigned Chores List (Shows ALL Assigned Chores for Selected Day — Kids & Parents, Daily & Weekly) */}
         {(() => {
-          const dayChoresFlat = allKidsList.flatMap(kidName => {
-            const mem = familyMembers.find(m => m.name.toLowerCase() === kidName.toLowerCase());
-            const kp = getUserProfile(kidName, mem);
-            const preferredName = getPreferredName(kp, kidName);
-            const items = choresByKidForSelectedDay[kidName] || [];
-            return items.map(item => ({
-              kidName,
-              preferredName,
-              color: mem?.color || "#6366F1",
-              choreIndex: item.choreIndex,
-              taskTitle: item.taskTitle,
-              done: item.done
-            }));
-          });
+          const sourceRows = choreRows.length > 0
+            ? choreRows
+            : hubMasterChores.map((c: any, idx: number) => ({
+                index_: c.index_ !== undefined ? c.index_ : idx,
+                task: c.task || ""
+              }));
+
+          const dayChoresFlat: Array<{
+            assigneeName: string;
+            preferredName: string;
+            isKid: boolean;
+            color: string;
+            choreIndex: number;
+            taskTitle: string;
+            done: boolean;
+          }> = [];
+
+          if (activeDay) {
+            sourceRows.forEach(chore => {
+              const tLow = String(chore.task || "").toLowerCase();
+              if (tLow.includes("tidy bedroom") || tLow.includes("personal laundry") || tLow.includes("kids laundry")) {
+                return; // Multi-kid checklists live in Weekly Checklist Routines below
+              }
+              const st = getChoreStatus(activeDay.dateKey, chore.index_, chore.task);
+              const rawWho = String(st?.who || "").trim();
+              if (!rawWho) return;
+
+              const mem = familyMembers.find(m => m.name.toLowerCase() === rawWho.toLowerCase());
+              const isKidMember = allKidsList.some(k => k.toLowerCase() === rawWho.toLowerCase());
+              const kp = getUserProfile(rawWho, mem);
+              const preferredName = getPreferredName(kp, rawWho);
+              const color = mem?.color || (isKidMember ? "#6366F1" : "#38BDF8");
+
+              dayChoresFlat.push({
+                assigneeName: rawWho,
+                preferredName,
+                isKid: isKidMember,
+                color,
+                choreIndex: chore.index_,
+                taskTitle: chore.task,
+                done: !!st?.done
+              });
+            });
+          }
 
           const totalDayChores = dayChoresFlat.length;
           const completedDayChores = dayChoresFlat.filter(c => c.done).length;
@@ -1217,7 +1331,7 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                   No chores assigned for {FULL_DAY_NAMES[activeDay?.dayOfWeekIndex || 0]} ({MONTH_NAMES[activeDay?.month || 0]} {activeDay?.day})
                 </div>
                 <div className="text-[11px] text-slate-400">
-                  Tap another day above or open Manage → Chores to assign tasks.
+                  Tap Auto-Assign or Month View above to schedule tasks.
                 </div>
               </div>
             );
@@ -1238,16 +1352,20 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
               {/* Flat Assigned Chore Rows */}
               <div className="divide-y divide-slate-700/50">
                 {dayChoresFlat.map(entry => {
-                  const proof = activeDay ? getPhotoProofForChore(activeDay.dateKey, entry.choreIndex, entry.kidName) : null;
-                  const photoRequested = activeDay ? hasPendingPhotoRequest(activeDay.dateKey, entry.choreIndex, entry.kidName) : false;
+                  const proof = activeDay && entry.isKid
+                    ? getPhotoProofForChore(activeDay.dateKey, entry.choreIndex, entry.assigneeName)
+                    : null;
+                  const photoRequested = activeDay && entry.isKid
+                    ? hasPendingPhotoRequest(activeDay.dateKey, entry.choreIndex, entry.assigneeName)
+                    : false;
 
                   return (
                     <div
-                      key={`${entry.kidName}_${entry.choreIndex}_${entry.taskTitle}`}
+                      key={`${entry.assigneeName}_${entry.choreIndex}_${entry.taskTitle}`}
                       onClick={() => {
                         if (!activeDay) return;
                         setSelectedChoreAction({
-                          kidName: entry.kidName,
+                          kidName: entry.assigneeName,
                           taskTitle: entry.taskTitle,
                           choreIndex: entry.choreIndex,
                           dateKey: activeDay.dateKey,
@@ -1267,13 +1385,22 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                           onClick={(e) => {
                             e.stopPropagation();
                             if (!activeDay) return;
-                            onToggleKidChore(
-                              activeDay.dateKey,
-                              entry.choreIndex,
-                              entry.kidName,
-                              entry.taskTitle,
-                              selectedDayIdx
-                            );
+                            if (entry.isKid) {
+                              onToggleKidChore(
+                                activeDay.dateKey,
+                                entry.choreIndex,
+                                entry.assigneeName,
+                                entry.taskTitle,
+                                selectedDayIdx
+                              );
+                            } else if (onUpdateChore) {
+                              onUpdateChore(
+                                activeDay.dateKey,
+                                entry.choreIndex,
+                                { done: !entry.done },
+                                entry.taskTitle
+                              );
+                            }
                           }}
                           className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition cursor-pointer ${
                             entry.done
@@ -1286,7 +1413,7 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                           {entry.done && <Check className="w-4 h-4 stroke-[3]" />}
                         </button>
 
-                        {/* Chore Title & Assigned Kid Pill */}
+                        {/* Chore Title & Assigned Member Pill */}
                         <div className="min-w-0 flex-1">
                           <div
                             className={`text-xs font-extrabold truncate ${
@@ -1389,23 +1516,25 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                   <div className="text-xs font-bold text-slate-200 mb-2">
                     {item.title}
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {allKidsList.map(kidName => {
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {presentKidsForWeek.map(kidName => {
                       const isDone = !!item.kidsStatus[kidName];
+                      const mem = familyMembers.find(m => m.name.toLowerCase() === kidName.toLowerCase());
+                      const pref = getPreferredName(getUserProfile(kidName, mem), kidName);
                       return (
                         <button
                           key={kidName}
                           type="button"
                           onClick={() => onToggleWeeklyKidChore(item.choreIndex, kidName, item.title)}
-                          className={`p-2 rounded-xl border text-left transition cursor-pointer flex items-center justify-between ${
+                          className={`p-2 rounded-xl border text-left transition cursor-pointer flex items-center justify-between gap-1.5 ${
                             isDone
                               ? "bg-emerald-950/40 border-emerald-500/40 text-emerald-200"
                               : "bg-slate-800/60 border-slate-700 text-slate-300 hover:border-slate-500"
                           }`}
                         >
-                          <span className="text-xs font-bold">{kidName}</span>
+                          <span className="text-xs font-bold truncate">{pref}</span>
                           <span
-                            className={`w-5 h-5 rounded-md flex items-center justify-center text-xs ${
+                            className={`w-5 h-5 rounded-md flex items-center justify-center text-xs shrink-0 ${
                               isDone ? "bg-emerald-500 text-slate-950 font-black" : "border border-slate-600"
                             }`}
                           >
@@ -1417,6 +1546,65 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                   </div>
                 </div>
               ))}
+
+              {/* Extra Added Kids Pills (removable) + "+ Add Kid for This Week" Button */}
+              <div className="pt-1 space-y-2">
+                {extraKidsForActiveWeek.length > 0 && (
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] font-bold text-slate-400">Added this week:</span>
+                    {extraKidsForActiveWeek.map(k => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => handleRemoveExtraKidForWeek(k)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-400/40 text-indigo-200 text-[10px] font-bold hover:bg-rose-500/20 hover:border-rose-400/40 hover:text-rose-200 transition cursor-pointer"
+                        title={`Remove ${k} from this week's checklist`}
+                      >
+                        <span>{k}</span>
+                        <span>×</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {absentKidsForWeek.length > 0 && (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowAddWeekKidPicker(v => !v)}
+                      className="w-full py-2 px-3 rounded-xl border border-dashed border-slate-600 hover:border-indigo-400 bg-slate-900/40 hover:bg-slate-800/70 text-slate-300 hover:text-white text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-indigo-400" />
+                      <span>Add Casual / Bi-Weekly Kid for This Week</span>
+                    </button>
+
+                    {showAddWeekKidPicker && (
+                      <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700 flex flex-wrap gap-1.5">
+                        {absentKidsForWeek.map(kidName => {
+                          const mem = familyMembers.find(m => m.name.toLowerCase() === kidName.toLowerCase());
+                          const pref = getPreferredName(getUserProfile(kidName, mem), kidName);
+                          return (
+                            <button
+                              key={kidName}
+                              type="button"
+                              onClick={() => handleAddExtraKidForWeek(kidName)}
+                              className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-indigo-600/30 border border-slate-600 hover:border-indigo-400 text-xs font-bold text-white flex items-center gap-1.5 transition cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3 text-indigo-400" />
+                              <span>{pref}</span>
+                              {mem?.type && (
+                                <span className="text-[9px] font-semibold text-slate-400 uppercase">
+                                  ({mem.type === "biweekly" ? "Bi-Wk" : "Casual"})
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -1694,21 +1882,29 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
         const kp = getUserProfile(selectedChoreAction.kidName, mem);
         const prefName = getPreferredName(kp, selectedChoreAction.kidName);
         const accentColor = mem?.color || "#6366F1";
-        const currentKidItems = choresByKidForSelectedDay[selectedChoreAction.kidName] || [];
-        const liveItem = currentKidItems.find(
-          c => c.choreIndex === selectedChoreAction.choreIndex && c.taskTitle === selectedChoreAction.taskTitle
+        const isKidAssignee = allKidsList.some(
+          k => k.toLowerCase() === selectedChoreAction.kidName.toLowerCase()
         );
-        const isDoneNow = liveItem ? liveItem.done : selectedChoreAction.done;
-        const proof = getPhotoProofForChore(
+        const liveStatus = getChoreStatus(
           selectedChoreAction.dateKey,
           selectedChoreAction.choreIndex,
-          selectedChoreAction.kidName
+          selectedChoreAction.taskTitle
         );
-        const photoRequested = hasPendingPhotoRequest(
-          selectedChoreAction.dateKey,
-          selectedChoreAction.choreIndex,
-          selectedChoreAction.kidName
-        );
+        const isDoneNow = liveStatus ? !!liveStatus.done : selectedChoreAction.done;
+        const proof = isKidAssignee
+          ? getPhotoProofForChore(
+              selectedChoreAction.dateKey,
+              selectedChoreAction.choreIndex,
+              selectedChoreAction.kidName
+            )
+          : null;
+        const photoRequested = isKidAssignee
+          ? hasPendingPhotoRequest(
+              selectedChoreAction.dateKey,
+              selectedChoreAction.choreIndex,
+              selectedChoreAction.kidName
+            )
+          : false;
 
         return (
           <div
@@ -1767,13 +1963,22 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    onToggleKidChore(
-                      selectedChoreAction.dateKey,
-                      selectedChoreAction.choreIndex,
-                      selectedChoreAction.kidName,
-                      selectedChoreAction.taskTitle,
-                      selectedDayIdx
-                    );
+                    if (isKidAssignee) {
+                      onToggleKidChore(
+                        selectedChoreAction.dateKey,
+                        selectedChoreAction.choreIndex,
+                        selectedChoreAction.kidName,
+                        selectedChoreAction.taskTitle,
+                        selectedDayIdx
+                      );
+                    } else if (onUpdateChore) {
+                      onUpdateChore(
+                        selectedChoreAction.dateKey,
+                        selectedChoreAction.choreIndex,
+                        { done: !isDoneNow },
+                        selectedChoreAction.taskTitle
+                      );
+                    }
                     setSelectedChoreAction(prev => (prev ? { ...prev, done: !isDoneNow } : null));
                   }}
                   className={`w-full py-3 px-4 rounded-2xl font-black text-xs flex items-center justify-between transition cursor-pointer border ${
@@ -1789,8 +1994,45 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                   <span className="text-[10px] opacity-80">{isDoneNow ? "Undo" : "✓"}</span>
                 </button>
 
-                {/* Request or Review Photo Proof */}
-                {proof ? (
+                {/* Quick Reassign Dropdown */}
+                {onUpdateChore && (
+                  <div className="p-2.5 rounded-2xl bg-slate-800/70 border border-slate-700/80 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold text-slate-300">Reassign To:</span>
+                    <select
+                      value={selectedChoreAction.kidName}
+                      onChange={(e) => {
+                        const newWho = e.target.value;
+                        onUpdateChore(
+                          selectedChoreAction.dateKey,
+                          selectedChoreAction.choreIndex,
+                          { who: newWho },
+                          selectedChoreAction.taskTitle
+                        );
+                        if (!newWho) {
+                          setSelectedChoreAction(null);
+                        } else {
+                          setSelectedChoreAction(prev => (prev ? { ...prev, kidName: newWho } : null));
+                        }
+                      }}
+                      className="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-white text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="">Unassign</option>
+                      {familyMembers
+                        .filter(m => m.active !== false)
+                        .map(m => {
+                          const pName = getPreferredName(getUserProfile(m.name, m), m.name);
+                          return (
+                            <option key={m.id} value={m.name}>
+                              {pName}
+                            </option>
+                          );
+                        })}
+                    </select>
+                  </div>
+                )}
+
+                {/* Request or Review Photo Proof (Kids) */}
+                {isKidAssignee && (proof ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -1831,38 +2073,40 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
                     </span>
                     <span className="text-[10px] font-black">{photoRequested ? "Pending ⏳" : "📸"}</span>
                   </button>
+                ))}
+
+                {/* Nudge & Praise Row (Kids) */}
+                {isKidAssignee && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const k = selectedChoreAction.kidName;
+                        setSelectedChoreAction(null);
+                        onOpenNudgeModal(k, "nudge");
+                      }}
+                      className="py-2.5 px-3 rounded-2xl bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/40 text-orange-200 font-extrabold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+                    >
+                      <Bell className="w-3.5 h-3.5 text-orange-400" />
+                      <span>Send Nudge</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const k = selectedChoreAction.kidName;
+                        setSelectedChoreAction(null);
+                        onOpenNudgeModal(k, "praise");
+                      }}
+                      className="py-2.5 px-3 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-200 font-extrabold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Send Praise</span>
+                    </button>
+                  </div>
                 )}
 
-                {/* Nudge & Praise Row */}
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const k = selectedChoreAction.kidName;
-                      setSelectedChoreAction(null);
-                      onOpenNudgeModal(k, "nudge");
-                    }}
-                    className="py-2.5 px-3 rounded-2xl bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/40 text-orange-200 font-extrabold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
-                  >
-                    <Bell className="w-3.5 h-3.5 text-orange-400" />
-                    <span>Send Nudge</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const k = selectedChoreAction.kidName;
-                      setSelectedChoreAction(null);
-                      onOpenNudgeModal(k, "praise");
-                    }}
-                    className="py-2.5 px-3 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-200 font-extrabold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Send Praise</span>
-                  </button>
-                </div>
-
                 {/* Secondary Links: Kid Page & Digital Cards */}
-                {(isPrimaryAdmin || onOpenRewardModal) && (
+                {isKidAssignee && (isPrimaryAdmin || onOpenRewardModal) && (
                   <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-800">
                     {isPrimaryAdmin && (
                       <button

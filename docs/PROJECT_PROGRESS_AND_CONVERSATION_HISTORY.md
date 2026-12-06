@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 15:37:00
+> **Export Date**: 2026-12-06 15:56:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -8,7 +8,12 @@
 
 ## Major Features & Engineering Milestones Delivered
 
-1. **Mobile Monthly Calendar, Auto-Assign & Clear Schedule Tools in Parent Hub** (src/ParentMonthlyCalendarModal.tsx, src/ParentMobileDashboard.tsx, weekly_chores_household_hub.tsx):
+1. **Full Daily Assigned Chores (Kids & Parents), Present-Kids Weekly Checklist with `+ Add`, and 1-Page Printable Schedule** (src/printOnePageSchedule.ts, src/ParentMobileDashboard.tsx):
+   - Fixed the Daily Assigned Chores list in `ParentMobileDashboard.tsx` to display **all** assigned chores for the selected day (both Kids and Parents, and both Daily and Weekly/Bi-Weekly scheduled chores like Curbside & Basement) instead of hiding parent-assigned and weekly chores, plus added a quick **Reassign To** dropdown inside the Chore Action Modal.
+   - Filtered **Weekly Checklist Routines** to show only kids present for the active week (Full-Time + Bi-Weekly when in residence + any added guests) with a **`+ Add Casual / Bi-Weekly Kid for This Week`** button below.
+   - Added `src/printOnePageSchedule.ts` and a **`🖨️ Print 1-Page`** button in the Parent Hub Schedule Tools Bar generating a crisp Letter Landscape 1-page printable weekly chore sheet.
+
+2. **Mobile Monthly Calendar, Auto-Assign & Clear Schedule Tools in Parent Hub** (src/ParentMonthlyCalendarModal.tsx, src/ParentMobileDashboard.tsx, weekly_chores_household_hub.tsx):
    - Created `src/ParentMonthlyCalendarModal.tsx` bringing back the full Monthly Calendar Grid (Mon–Sun with daily completion badges & colored member dots), inline **Auto-Assign Month** member picker (Full-Time & Bi-Weekly Stay Weeks), **Clear Checks**, **Clear Month**, and tap-any-day **Day Editor** (toggle done, reassign WHO via dropdown including Casual members, or jump the hub to that week).
    - Added a 3-button schedule tools bar (**Month View**, **Auto-Assign**, **Clear Month**) directly under the 7-day strip in `ParentMobileDashboard.tsx`, wired `handleClearMonthSchedule` (with Firestore sync) & `handleJumpToDateWeek` in `weekly_chores_household_hub.tsx`, and registered the modal with Android back-button dismissal.
 
@@ -6139,6 +6144,22 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 - Built `src/ParentMonthlyCalendarModal.tsx` (`.modal-safe-area`, dark slate theme) with full Monday-first Monthly Calendar Grid, month navigation (`‹`, `Today`, `›`), inline **Auto-Assign Month** member selector (Full-Time & Bi-Weekly Stay Weeks), **Clear Checks**, **Clear Month**, and tap-any-day **Day Detail Editor** (reassign WHO via dropdown including Casual members, toggle completion, or jump the hub directly to that week).
 - Added a 3-button schedule tools bar (**Month View**, **Auto-Assign**, **Clear Month**) under the 7-day strip in `src/ParentMobileDashboard.tsx`, wired `handleClearMonthSchedule` (syncing cleared days to Firestore) and `handleJumpToDateWeek` in `weekly_chores_household_hub.tsx`.
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 237
+**Date / Time**: 2026-12-06T15:56:00-06:00
+
+**User Request**:
+> When I hit auto-assign for next week (Dec. 7), not everything was assigned (only one chore for Syd). I think the weekly checklist should only show the kids that are here for the current week, with an "add" plus sign below for adding the casual or bi-weekly members if they happen to be here for the week. I would also still like the option to print a one-page schedule.
+
+**Assistant Response**:
+- Fixed the Daily Assigned Chores list in `src/ParentMobileDashboard.tsx` so it renders ALL chores assigned for the selected day (including Parents and Weekly/Bi-Weekly tasks — previously it only looped over `allKidsList` and daily-only chores, hiding chores auto-assigned to Thom & Meghan on away weeks), and added a quick **Reassign To** dropdown inside the Chore Action Modal.
+- Filtered **Weekly Checklist Routines** to show only kids present for the active week (Full-Time kids + Bi-Weekly kids when here + any manually added guests), with a **`+ Add Casual / Bi-Weekly Kid for This Week`** button and removable guest pills.
+- Created `src/printOnePageSchedule.ts` and added a **`Print 1-Page`** button to the Schedule Tools Bar for printing a clean 1-page Letter Landscape weekly schedule.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
 
 
 

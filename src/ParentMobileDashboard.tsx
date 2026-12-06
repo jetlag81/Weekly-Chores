@@ -34,6 +34,7 @@ import { getChoreCanonicalKey, normalizeTaskName } from "./choreUtils";
 import { getKidRewardProfile } from "./rewardAccounts";
 import { HouseholdSettingsModal, type SettingsTab } from "./HouseholdSettingsModal";
 import { HouseholdManageModal, type ManageTab } from "./HouseholdManageModal";
+import { ParentMonthlyCalendarModal } from "./ParentMonthlyCalendarModal";
 import { unpairKid, broadcastLocalUpdate, subscribeToRealtimeSync } from "./firebaseSync";
 import { saveActivityEvent, playHouseholdRemoteChime } from "./activityFeed";
 import { ParentPhotoReviewModal } from "./ParentPhotoReviewModal";
@@ -158,6 +159,19 @@ interface ParentMobileDashboardProps {
   onDeletePet?: (rowIndex_: number, petName: string) => void;
   onOpenChat?: () => void;
   unreadChatCount?: number;
+  selectedYear?: number;
+  selectedMonth?: number;
+  onChangeMonth?: (year: number, month: number) => void;
+  choreRows?: Array<{ index_: number; task: string; frequency?: string; targetDay?: string; category?: string }>;
+  onUpdateChore?: (
+    dateKey: string,
+    choreIndex: number,
+    patch: { who?: string; done?: boolean },
+    optionalTaskTitle?: string
+  ) => void;
+  onAutoAssignMonth?: (regularSelected: string[], biWeeklySelected: string[]) => void;
+  onClearMonth?: (year: number, month: number, mode: "all" | "checks") => void;
+  onJumpToDateWeek?: (dateKey: string) => void;
 }
 
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -216,7 +230,15 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
   onUpdatePet,
   onDeletePet,
   onOpenChat,
-  unreadChatCount = 0
+  unreadChatCount = 0,
+  selectedYear: selectedYearProp,
+  selectedMonth: selectedMonthProp,
+  onChangeMonth,
+  choreRows = [],
+  onUpdateChore,
+  onAutoAssignMonth,
+  onClearMonth,
+  onJumpToDateWeek
 }) => {
   const [internalAdmin, setInternalAdmin] = useState<string>(() => getStoredActiveParentAdmin());
   const currentAdmin = activeParentAdminProp || internalAdmin;
@@ -350,6 +372,8 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
   const [showManageModal, setShowManageModal] = useState<boolean>(false);
   const [manageInitialTab, setManageInitialTab] = useState<ManageTab>("chores");
   const [showKidsPickerModal, setShowKidsPickerModal] = useState<boolean>(false);
+  const [showMonthlyCalendarModal, setShowMonthlyCalendarModal] = useState<boolean>(false);
+  const [monthlyCalendarInitialMode, setMonthlyCalendarInitialMode] = useState<"calendar" | "autoassign">("calendar");
   const [selectedChoreAction, setSelectedChoreAction] = useState<{
     kidName: string;
     taskTitle: string;
@@ -365,6 +389,10 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
       onRegisterDismissModal(() => {
         if (selectedChoreAction) {
           setSelectedChoreAction(null);
+          return true;
+        }
+        if (showMonthlyCalendarModal) {
+          setShowMonthlyCalendarModal(false);
           return true;
         }
         if (showKidsPickerModal) {
@@ -390,7 +418,7 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
         return false;
       });
     }
-  }, [selectedChoreAction, showKidsPickerModal, showManageModal, showSettingsModal, showPhotoInbox, selectedReviewProof, onRegisterDismissModal]);
+  }, [selectedChoreAction, showMonthlyCalendarModal, showKidsPickerModal, showManageModal, showSettingsModal, showPhotoInbox, selectedReviewProof, onRegisterDismissModal]);
 
   const [photoRequestsVersion, setPhotoRequestsVersion] = useState<number>(0);
   const pendingPhotoCount = getPendingPhotoProofsCount();
@@ -1119,6 +1147,47 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
               );
             })}
           </div>
+          {/* Schedule Tools Bar: Month Calendar, Auto-Assign, Clear Month */}
+          {onAutoAssignMonth && onClearMonth && onUpdateChore && (
+            <div className="grid grid-cols-3 gap-1.5 mt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMonthlyCalendarInitialMode("calendar");
+                  setShowMonthlyCalendarModal(true);
+                }}
+                className="py-2 px-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 text-indigo-200 font-extrabold text-[11px] flex items-center justify-center gap-1 transition cursor-pointer shadow-xs"
+              >
+                <Calendar className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                <span>Month View</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMonthlyCalendarInitialMode("autoassign");
+                  setShowMonthlyCalendarModal(true);
+                }}
+                className="py-2 px-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-200 font-extrabold text-[11px] flex items-center justify-center gap-1 transition cursor-pointer shadow-xs"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>Auto-Assign</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const y = selectedYearProp ?? new Date().getFullYear();
+                  const m = selectedMonthProp ?? new Date().getMonth();
+                  if (window.confirm(`Clear all chore assignments and completions for ${MONTH_NAMES[m]} ${y}?`)) {
+                    onClearMonth(y, m, "all");
+                  }
+                }}
+                className="py-2 px-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 font-extrabold text-[11px] flex items-center justify-center gap-1 transition cursor-pointer shadow-xs"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                <span>Clear Month</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Streamlined Daily Assigned Chores List */}
@@ -1830,6 +1899,26 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
           </div>
         );
       })()}
+
+      {/* Monthly Calendar, Auto-Assign & Clear Schedule Modal */}
+      {showMonthlyCalendarModal && onChangeMonth && onUpdateChore && onAutoAssignMonth && onClearMonth && (
+        <ParentMonthlyCalendarModal
+          isOpen={showMonthlyCalendarModal}
+          onClose={() => setShowMonthlyCalendarModal(false)}
+          initialMode={monthlyCalendarInitialMode}
+          selectedYear={selectedYearProp ?? new Date().getFullYear()}
+          selectedMonth={selectedMonthProp ?? new Date().getMonth()}
+          onChangeMonth={onChangeMonth}
+          monthSchedule={monthSchedule}
+          choreRows={choreRows}
+          familyMembers={familyMembers}
+          getChoreStatus={getChoreStatus}
+          onUpdateChore={onUpdateChore}
+          onAutoAssignMonth={onAutoAssignMonth}
+          onClearMonth={onClearMonth}
+          onJumpToDateWeek={onJumpToDateWeek}
+        />
+      )}
 
       {/* Household Manage Modal (Add & Edit Chores, Members & Pets) */}
       {showManageModal && (

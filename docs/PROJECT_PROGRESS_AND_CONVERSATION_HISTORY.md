@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 15:18:00
+> **Export Date**: 2026-12-06 15:37:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -8,7 +8,11 @@
 
 ## Major Features & Engineering Milestones Delivered
 
-1. **Streamlined Daily Assigned Chores List & Chore Action Modal in Parent Hub** (src/ParentMobileDashboard.tsx):
+1. **Mobile Monthly Calendar, Auto-Assign & Clear Schedule Tools in Parent Hub** (src/ParentMonthlyCalendarModal.tsx, src/ParentMobileDashboard.tsx, weekly_chores_household_hub.tsx):
+   - Created `src/ParentMonthlyCalendarModal.tsx` bringing back the full Monthly Calendar Grid (Mon–Sun with daily completion badges & colored member dots), inline **Auto-Assign Month** member picker (Full-Time & Bi-Weekly Stay Weeks), **Clear Checks**, **Clear Month**, and tap-any-day **Day Editor** (toggle done, reassign WHO via dropdown including Casual members, or jump the hub to that week).
+   - Added a 3-button schedule tools bar (**Month View**, **Auto-Assign**, **Clear Month**) directly under the 7-day strip in `ParentMobileDashboard.tsx`, wired `handleClearMonthSchedule` (with Firestore sync) & `handleJumpToDateWeek` in `weekly_chores_household_hub.tsx`, and registered the modal with Android back-button dismissal.
+
+2. **Streamlined Daily Assigned Chores List & Chore Action Modal in Parent Hub** (src/ParentMobileDashboard.tsx):
    - Replaced the heavy per-kid cards (Age, Residency, Wish strips, and 0/0 empty kid cards) under the day selector with a clean, flat **Daily Assigned Chores** list showing only the assigned chores for the selected day, who each chore is assigned to (colored name pill), and completion status (`Done ✓` / `Pending` with 1-tap checkbox toggle).
    - Added a touch-friendly **Chore & Kid Quick Action Modal** (`.modal-safe-area` + Android back-button support) opened by tapping any chore row or kid pill: Mark Complete/Pending, Ask for Photo Proof (or View Photo Proof), Send Nudge, Send Praise, Open Kid's Page, and Rewards/Card.
 
@@ -6121,6 +6125,21 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 - Replaced the per-kid profile/wish cards under the Day Selector in `src/ParentMobileDashboard.tsx` with a flat **Daily Assigned Chores** list showing only each assigned chore for the selected day, the assigned kid's colored pill, quick completion toggle checkbox, and `Done ✓` / `Pending` badge.
 - Added a **Chore & Kid Quick Action Modal** (`.modal-safe-area`, back-button registered) triggered by tapping any chore row or kid pill: Toggle Completed/Pending, Ask for Photo Proof (or View Photo Proof), Send Nudge, Send Praise, Open Kid's Page, and Rewards/Card.
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 236
+**Date / Time**: 2026-12-06T15:37:00-06:00
+
+**User Request**:
+> When we removed the Table view from my hub, I lost the monthly calendar view and the abilities to Auto-Assign, Clear, etc. Can we reimplement that functionality?
+
+**Assistant Response**:
+- Built `src/ParentMonthlyCalendarModal.tsx` (`.modal-safe-area`, dark slate theme) with full Monday-first Monthly Calendar Grid, month navigation (`‹`, `Today`, `›`), inline **Auto-Assign Month** member selector (Full-Time & Bi-Weekly Stay Weeks), **Clear Checks**, **Clear Month**, and tap-any-day **Day Detail Editor** (reassign WHO via dropdown including Casual members, toggle completion, or jump the hub directly to that week).
+- Added a 3-button schedule tools bar (**Month View**, **Auto-Assign**, **Clear Month**) under the 7-day strip in `src/ParentMobileDashboard.tsx`, wired `handleClearMonthSchedule` (syncing cleared days to Firestore) and `handleJumpToDateWeek` in `weekly_chores_household_hub.tsx`.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
 
 
 

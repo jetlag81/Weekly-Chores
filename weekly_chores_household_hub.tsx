@@ -6489,6 +6489,64 @@ function App({
     setTimeout(() => setNotice(null), 4500);
   };
 
+  const handleClearMonthSchedule = (year: number, month: number, mode: "all" | "checks") => {
+    const monthPrefix = `${year}-${String(month + 1).padStart(2, "0")}-`;
+    const householdId = deviceSession?.householdId || "household_family_hub";
+
+    setMonthSchedule(prev => {
+      const next: Record<string, Record<string | number, any>> = { ...prev };
+      Object.keys(next).forEach(dKey => {
+        if (!dKey.startsWith(monthPrefix)) return;
+        const dayCopy: Record<string | number, any> = {};
+        Object.keys(next[dKey] || {}).forEach(cIdx => {
+          const item = next[dKey][cIdx];
+          if (!item) return;
+          if (mode === "all") {
+            dayCopy[cIdx] = {
+              ...item,
+              who: "",
+              done: false,
+              kidsDone: {},
+              isBounty: false
+            };
+          } else {
+            dayCopy[cIdx] = {
+              ...item,
+              done: false,
+              kidsDone: {},
+              isBounty: false
+            };
+          }
+          syncChoreToFirestore(householdId, dKey, cIdx, dayCopy[cIdx]).catch(() => {});
+        });
+        next[dKey] = dayCopy;
+      });
+      return next;
+    });
+
+    setNotice(
+      mode === "all"
+        ? `🧹 Cleared all assignments & checks for ${MONTH_NAMES[month]} ${year}`
+        : `✓ Cleared completed checkmarks for ${MONTH_NAMES[month]} ${year}`
+    );
+    setTimeout(() => setNotice(null), 4000);
+  };
+
+  const handleJumpToDateWeek = (dateKey: string) => {
+    const parts = dateKey.split("-").map(Number);
+    if (parts.length !== 3) return;
+    const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+    const dayOfWeek = dt.getDay();
+    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const monday = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + diffToMon);
+    const monKey = formatDateKey(monday.getFullYear(), monday.getMonth(), monday.getDate());
+    setActiveSyncWeek(monKey);
+    setSelectedYear(dt.getFullYear());
+    setSelectedMonth(dt.getMonth());
+    setNotice(`📅 Jumped to week of ${monKey}`);
+    setTimeout(() => setNotice(null), 2500);
+  };
+
   const handleClearAllCompletedTasks = (showConfirmation = true) => {
     if (showConfirmation && typeof window !== "undefined") {
       const ok = window.confirm("Are you sure you want to clear all completed chores and activity logs to start fresh for device installs?");
@@ -7179,6 +7237,17 @@ function App({
           onOpenSwitchDeviceRole={() => setShowFirstLaunchWelcome(true)}
           onOpenChat={() => setShowChatDrawer(true)}
           unreadChatCount={unreadChatCount}
+          selectedYear={selectedYear}
+          selectedMonth={selectedMonth}
+          onChangeMonth={(y, m) => {
+            setSelectedYear(y);
+            setSelectedMonth(m);
+          }}
+          choreRows={choreRows}
+          onUpdateChore={handleUpdateChore}
+          onAutoAssignMonth={handleAutoAssignMonth}
+          onClearMonth={handleClearMonthSchedule}
+          onJumpToDateWeek={handleJumpToDateWeek}
           isBiWeeklyHereThisWeek={isBiWeeklyHereThisWeek}
           onToggleKidsWeek={handleConfirmToggleKidsWeek}
           onFactoryResetApp={() => {

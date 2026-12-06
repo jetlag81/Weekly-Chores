@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 16:58:00
+> **Export Date**: 2026-12-06 17:10:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -6245,3 +6245,31 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 **Assistant Response**:
 - Upgraded the Daily Assigned Chores swipe gesture in `src/ParentMobileDashboard.tsx` with live 1:1 finger-tracking (`translate3d` + subtle opacity fade on `onTouchMove`), snap-back spring if released early, and a smooth slide-out → slide-in transition (`cubic-bezier(0.22, 1, 0.36, 1)`) when switching days.
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 243
+**Date / Time**: 2026-12-06T17:04:00-06:00
+
+**User Request**:
+> It's working but the swipe direction feels unnatural for which way the day changes. Can we reverse that?
+
+**Assistant Response**:
+- Reversed the Daily Assigned Chores swipe direction in `src/ParentMobileDashboard.tsx` so swiping right advances to the next day (matching the day highlight moving right) and swiping left moves to the previous day, keeping the slide-out/slide-in animation aligned with finger direction.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 244
+**Date / Time**: 2026-12-06T17:10:00-06:00
+
+**User Request**:
+> Ok, can we try a fresh install scenario for a new administrator? I'd like to go through how it would feel as someone who just downloaded the app.
+
+**Assistant Response**:
+- Audited the brand-new Administrator onboarding path before testing and fixed two critical multi-tenant isolation bugs in `weekly_chores_household_hub.tsx`:
+  1. `onStartNewHousehold` now generates a unique isolated `householdId` (`household_<timestamp>_<rand>`) and clears stale local profiles/schedule/rewards so a new family (or a fresh-install test!) NEVER collides with or overwrites `household_family_hub` in Firestore.
+  2. `handleCompleteCleanSlateOnboarding` now persists the new Administrator's `DeviceSession` (`parentName`, `isCoParent: false`, `householdId`, custom `parentPin`) and `household_device_onboarded_v1 = "true"` so the new admin stays locked to their own new hub on subsequent launches.
+- Verified production build (including the reversed swipe direction from Turn 243), deployed Firebase Hosting, and pushed to `origin/main` so fresh-install testing can be done safely in any Incognito browser window at `https://family-chores-hub.web.app` or via Factory Reset on a test device.

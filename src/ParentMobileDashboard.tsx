@@ -376,10 +376,11 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
       return;
     }
 
-    const goingNext = dx < 0;
-    // 1. Slide current day card out
+    const swipedRight = dx > 0;
+    const goingNext = swipedRight; // Swipe Right -> Next Day (moves day highlight right), Swipe Left -> Previous Day
+    // 1. Slide current day card out in the direction of the swipe
     setDaySwipeAnimate(true);
-    setDaySwipeOffset(goingNext ? -220 : 220);
+    setDaySwipeOffset(swipedRight ? 220 : -220);
     setDaySwipeOpacity(0);
 
     setTimeout(() => {
@@ -400,9 +401,9 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
         }
       }
 
-      // 3. Position incoming day card slightly off-side and glide smoothly into center
+      // 3. Position incoming day card on opposite side and glide smoothly into center
       setDaySwipeAnimate(false);
-      setDaySwipeOffset(goingNext ? 72 : -72);
+      setDaySwipeOffset(swipedRight ? -72 : 72);
       setDaySwipeOpacity(0.25);
 
       requestAnimationFrame(() => {

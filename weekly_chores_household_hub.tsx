@@ -4027,6 +4027,21 @@ function App({
     setCustomMasterChores([]);
     if (payload.adminName) {
       setActiveParentAdmin(payload.adminName);
+      saveActiveParentAdmin(payload.adminName);
+      const cur = getStoredDeviceSession();
+      const adminSession: DeviceSession = {
+        role: "admin",
+        parentName: payload.adminName,
+        isCoParent: false,
+        householdId: deviceSession.householdId || cur.householdId || "household_family_hub",
+        deviceId: deviceSession.deviceId || cur.deviceId,
+        parentPin: (config?.adminPin || cur.parentPin || "1234").trim()
+      };
+      saveDeviceSession(adminSession);
+      setDeviceSession(adminSession);
+      try {
+        localStorage.setItem("household_device_onboarded_v1", "true");
+      } catch {}
     }
     if (payload.monthlyIncentive) {
       setMonthlyIncentive(payload.monthlyIncentive);
@@ -7033,7 +7048,25 @@ function App({
           setTimeout(() => setNotice(null), 4000);
         }}
         onStartNewHousehold={() => {
+          // Generate a brand-new isolated Firestore householdId so new families never collide with or overwrite another household
+          const cur = getStoredDeviceSession();
+          const newHouseholdId = `household_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+          const freshAdminSession: DeviceSession = {
+            role: "admin",
+            isCoParent: false,
+            householdId: newHouseholdId,
+            deviceId: cur.deviceId,
+            parentPin: "1234"
+          };
+          saveDeviceSession(freshAdminSession);
+          setDeviceSession(freshAdminSession);
+          setMonthSchedule({});
+          setActivities([]);
           try {
+            localStorage.removeItem("weekly_chores_user_profiles_v1");
+            localStorage.removeItem("weekly_chores_kid_reward_profiles_v1");
+            localStorage.removeItem("weekly_chores_activity_log_v1");
+            localStorage.removeItem("weekly_chores_allowance_ledger_v1");
             localStorage.setItem("household_device_onboarded_v1", "true");
           } catch {}
           setShowFirstLaunchWelcome(false);

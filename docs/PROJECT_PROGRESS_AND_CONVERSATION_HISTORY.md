@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 16:43:00
+> **Export Date**: 2026-12-06 16:51:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -6217,4 +6217,18 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 **Assistant Response**:
 - Captured wireless Pixel screenshot confirming `flex justify-center` inside the `overflow-auto` preview container clipped the left edge of the zoomed 1-page schedule.
 - Replaced `flex justify-center items-start` with a standard block `overflow-auto` container and `mx-auto` on the white paper card in `src/ParentMobileDashboard.tsx` so `Fit Page` stays centered while `Zoom +` pans cleanly all the way to the left edge.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 241
+**Date / Time**: 2026-12-06T16:51:00-06:00
+
+**User Request**:
+> That's great! Now I'd like a left/right swipe gesture to navigate through the days. In the current screen view, if I swipe with the "4 assigned chores" area, I'd like it to move either forward or backward a day.
+
+**Assistant Response**:
+- Added horizontal left/right touch swipe navigation (`handleDaySwipeStart` / `handleDaySwipeEnd` with `touch-pan-y` and vertical-scroll guard) to the Daily Assigned Chores area (both populated and empty-day cards) in `src/ParentMobileDashboard.tsx`.
+- Swiping left advances to the next day (and rolls seamlessly from Sunday into next week's Monday); swiping right moves to the previous day (and rolls from Monday back to previous week's Sunday).
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.

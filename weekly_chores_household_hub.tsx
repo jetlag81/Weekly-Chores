@@ -54,6 +54,7 @@ import {
   syncChoreToFirestore,
   subscribeToFirestoreSchedule,
   subscribeToFirestoreUserProfiles,
+  subscribeToFirestoreRewardProfiles,
   syncHouseholdSheetToFirestore,
   subscribeToFirestoreHouseholdSheet,
   getStoredFirebaseConfig,
@@ -94,6 +95,7 @@ import { HouseholdActivityDrawer } from "./src/HouseholdActivityDrawer";
 import { FamilyChatDrawer } from "./src/FamilyChatDrawer";
 import { SwipeableScheduleDayView } from "./src/SwipeableScheduleDayView";
 import { getUnreadChatCount, subscribeToFamilyChat } from "./src/familyChat";
+import { getKidRewardProfile, saveKidRewardProfile, type KidRewardProfile } from "./src/rewardAccounts";
 import { ActivityToast } from "./src/ActivityToast";
 import {
   type HouseholdActivityEvent,
@@ -2470,8 +2472,25 @@ function App({
 
     const unsubProfiles = subscribeToFirestoreUserProfiles(householdId, (remoteProfile) => {
       if (!remoteProfile || !remoteProfile.id) return;
-      saveUserProfile(remoteProfile as UserProfile, { skipCloudSync: true });
-      setProfilesVersion(v => v + 1);
+      const localProfile = getUserProfile(remoteProfile.id);
+      const localTs = Number(localProfile?.updatedAt || 0);
+      const remoteTs = Number(remoteProfile.updatedAt || 0);
+      // Accept remote profile if local is a default/older record (or remote has newer/equal timestamp)
+      if (localTs === 0 || remoteTs === 0 || remoteTs >= localTs) {
+        saveUserProfile(remoteProfile as UserProfile, { skipCloudSync: true });
+        setProfilesVersion(v => v + 1);
+      }
+    });
+    const unsubRewards = subscribeToFirestoreRewardProfiles(householdId, (remoteReward) => {
+      if (!remoteReward || !remoteReward.kidName) return;
+      const localReward = getKidRewardProfile(remoteReward.kidName);
+      const localTs = Number(localReward?.lastUpdated || 0);
+      const remoteTs = Number(remoteReward.lastUpdated || 0);
+      // Accept remote reward profile if local is a default placeholder (0) or older than remote
+      if (localTs === 0 || remoteTs === 0 || remoteTs >= localTs) {
+        saveKidRewardProfile(remoteReward as KidRewardProfile, { skipCloudSync: true });
+        setProfilesVersion(v => v + 1);
+      }
     });
     const unsubSheet = subscribeToFirestoreHouseholdSheet(householdId, (remoteSheet) => {
       if (!remoteSheet || !onReplaceSheetData) return;
@@ -2487,6 +2506,7 @@ function App({
     return () => {
       if (unsubFirestore) unsubFirestore();
       if (unsubProfiles) unsubProfiles();
+      if (unsubRewards) unsubRewards();
       if (unsubSheet) unsubSheet();
     };
   }, [deviceSession == null ? void 0 : deviceSession.householdId]);

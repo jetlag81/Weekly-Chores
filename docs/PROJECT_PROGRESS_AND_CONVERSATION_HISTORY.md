@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 14:30:00
+> **Export Date**: 2026-12-06 14:50:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -8,7 +8,12 @@
 
 ## Major Features & Engineering Milestones Delivered
 
-1. **Strict Kid Device Isolation, Cold-Launch Deep Links & PIN Lock Hardening** (src/firebaseSync.ts, src/FirstLaunchWelcomeScreen.tsx, src/HouseholdSettingsModal.tsx, src/MinionDashboard.tsx, weekly_chores_household_hub.tsx):
+1. **Firestore User Profile & Reward Account Sync Fix + Wizard Persistence** (src/rewardAccounts.ts, src/firebaseSync.ts, src/CleanSlateOnboardingModal.tsx, weekly_chores_household_hub.tsx):
+   - Wired the previously unattached `subscribeToFirestoreRewardProfiles` listener in `weekly_chores_household_hub.tsx` alongside `subscribeToFirestoreUserProfiles` with timestamp comparison (`remoteTs >= localTs`) so real cloud profiles & reward accounts always sync across devices and never get overwritten by stale records.
+   - Changed `DEFAULT_KID_REWARD_PROFILES` placeholder timestamps from `Date.now()` to `0` so real Firestore/local reward accounts always win over defaults on fresh installs/reinstalls, and increased Firestore profile/reward write timeouts from 2.5s to 10s with `undefined` sanitization.
+   - Updated `CleanSlateOnboardingModal.tsx` to preserve existing profile fields/avatars/reward platforms, save parent `paymentWallets` (Google Pay, Apple Pay, Interac) onto the admin profile, and keep dynamic age-tier calculation (`tierOverride: "auto"`).
+
+2. **Strict Kid Device Isolation, Cold-Launch Deep Links & PIN Lock Hardening** (src/firebaseSync.ts, src/FirstLaunchWelcomeScreen.tsx, src/HouseholdSettingsModal.tsx, src/MinionDashboard.tsx, weekly_chores_household_hub.tsx):
    - Fixed the critical bug where `getStoredDeviceSession()` silently wrote `{ role: "admin" }` into `localStorage` on fresh installs, which allowed dismissing the Welcome screen or reopening straight into Thom's Admin Hub on kids' devices.
    - Locked `canDismissWelcome` so fresh installs cannot close out of `FirstLaunchWelcomeScreen` until explicitly paired as a Kid or signed in with the Parent PIN (removed pre-filled `"1234"` and hardcoded `"0000"` PIN bypasses).
    - Added `CapApp.getLaunchUrl()` cold-launch Universal Link / deep-link handling plus `?code=` / `?join=` / `?invite=` Firestore invite redemption in native deep links, and updated `unpairKid` / `onUnpairKidDevice` to return unpaired kid devices to the Welcome screen instead of Thom's Hub.
@@ -6080,6 +6085,24 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 **Assistant Response**:
 - Added the **Family Hub Chat** button (`MessageSquare` icon with live unread count badge) to the top header bar of `src/ParentMobileDashboard.tsx` and wired `onOpenChat={() => setShowChatDrawer(true)}` + `unreadChatCount={unreadChatCount}` from `weekly_chores_household_hub.tsx` so both Primary Parent (Daddio's Hub) and Co-Parent (Meghan's Hub) have instant 1-tap access to `FamilyChatDrawer`.
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 234
+**Date / Time**: 2026-12-06T14:50:00-06:00
+
+**User Request**:
+> We need to check all the user profiles. Even though I entered their info when I ran the wizard, it changed things like birthdays, emails, reward accounts, etc. back to (I'm assuming) the original default config.
+
+**Assistant Response**:
+- Fixed 4 root causes that caused profiles & reward accounts to revert to defaults on reinstall/sync:
+  1. Wired `subscribeToFirestoreRewardProfiles` in `weekly_chores_household_hub.tsx` (it was previously never subscribed to) and added timestamp-safe merging (`remoteTs >= localTs` / `localTs === 0`) for both user profiles and reward accounts.
+  2. Set `DEFAULT_KID_REWARD_PROFILES` placeholder `lastUpdated` from `Date.now()` to `0` in `src/rewardAccounts.ts` (and added `skipCloudSync` option to `saveKidRewardProfile`) so defaults never beat real saved reward accounts.
+  3. Increased `syncUserProfileToFirestore` & `syncKidRewardProfileToFirestore` timeouts from 2.5s to 10s with `undefined` field sanitization in `src/firebaseSync.ts` so batch wizard saves never silently drop on mobile networks.
+  4. Updated `src/CleanSlateOnboardingModal.tsx` to preserve existing profile fields/reward platforms, save parent `paymentWallets` (Google Pay, Apple Pay, Interac) to the admin `UserProfile`, and keep `tierOverride: "auto"` for dynamic birthday age calculation.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
 
 
 

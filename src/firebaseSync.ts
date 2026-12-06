@@ -362,9 +362,14 @@ export async function syncKidRewardProfileToFirestore(
   try {
     const cleanKid = String(profile.kidName).trim().toLowerCase();
     const rewardRef = doc(db, "households", householdId, "rewards", cleanKid);
-    const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 2500));
+    const sanitized: Record<string, any> = {};
+    Object.keys(profile).forEach(k => {
+      if (profile[k] !== undefined) sanitized[k] = profile[k];
+    });
+    sanitized.lastUpdated = profile.lastUpdated || Date.now();
+    const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 10000));
     await Promise.race([
-      setDoc(rewardRef, { ...profile, lastUpdated: profile.lastUpdated || Date.now() }, { merge: true }),
+      setDoc(rewardRef, sanitized, { merge: true }),
       timeoutPromise
     ]);
   } catch (err) {
@@ -421,7 +426,7 @@ export async function syncUserProfileToFirestore(
       if (profile[k] !== undefined) sanitized[k] = profile[k];
     });
     sanitized.updatedAt = profile.updatedAt || Date.now();
-    const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 2500));
+    const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 10000));
     await Promise.race([
       setDoc(profileRef, sanitized, { merge: true }),
       timeoutPromise

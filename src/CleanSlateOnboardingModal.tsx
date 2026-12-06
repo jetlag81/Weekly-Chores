@@ -71,8 +71,8 @@ import {
   type RewardCadence,
   type PayoutRail
 } from "./householdOnboardingConfig";
-import { saveUserProfile, generateInitials, type UserProfile } from "./userProfiles";
-import { saveKidRewardProfile } from "./rewardAccounts";
+import { getUserProfile, saveUserProfile, generateInitials, type UserProfile } from "./userProfiles";
+import { getKidRewardProfile, saveKidRewardProfile } from "./rewardAccounts";
 import { QRCodeDisplay } from "./QRCodeDisplay";
 import {
   sendFamilyInvitesBatch,
@@ -769,43 +769,72 @@ export const CleanSlateOnboardingModal: React.FC<CleanSlateOnboardingModalProps>
       ...members.filter(m => m.firstName.toLowerCase() !== finalAdminName.toLowerCase())
     ];
 
-    // Save UserProfile records with age-based birthdates for 12+ vs <=11 split
+    // Save UserProfile records, preserving existing fields (avatarUrl, wallets, existing birthday) and syncing to Firestore
     const currentYear = new Date().getFullYear();
-    const newProfilesMap: Record<string, UserProfile> = {};
     allMembers.forEach(m => {
+      const memberId = m.firstName.toLowerCase().trim();
+      const existingProf = getUserProfile(memberId);
       const birthYear = currentYear - (m.age || 12);
-      const bday = `${birthYear}-06-15`;
+      const fallbackBday = `${birthYear}-06-15`;
+      const isPrimaryAdminMember = memberId === finalAdminName.toLowerCase().trim();
+      const resolvedBirthday =
+        m.birthday ||
+        (existingProf?.updatedAt ? existingProf.birthday : undefined) ||
+        fallbackBday;
+
       const prof: UserProfile = {
-        id: m.firstName.toLowerCase().trim(),
+        ...existingProf,
+        id: memberId,
         firstName: m.firstName.trim(),
-        lastName: m.lastName.trim() || finalAdminLast,
-        nickname: m.nickname.trim() || undefined,
-        displayName: `${m.firstName.trim()} ${m.lastName.trim() || finalAdminLast}`.trim(),
-        initials: generateInitials(m.firstName, m.lastName || finalAdminLast),
-        birthday: m.birthday || bday,
-        email: m.email || (m.role === "Parent" ? adminEmail : ""),
-        avatarEmoji: m.avatarEmoji,
-        bio: "",
+        lastName: m.lastName.trim() || existingProf?.lastName || finalAdminLast,
+        nickname: m.nickname.trim() || existingProf?.nickname || undefined,
+        displayName: `${m.firstName.trim()} ${m.lastName.trim() || existingProf?.lastName || finalAdminLast}`.trim(),
+        initials: generateInitials(m.firstName, m.lastName || existingProf?.lastName || finalAdminLast),
+        birthday: resolvedBirthday,
+        email: m.email || (isPrimaryAdminMember ? adminEmail.trim() : existingProf?.email || ""),
+        avatarEmoji: m.avatarEmoji || existingProf?.avatarEmoji,
+        bio: existingProf?.bio || "",
         role: m.role,
         residency: m.residency === "Weekends" ? "Bi-Weekly" : m.residency,
-        favoriteColor: m.color,
-        tierOverride: m.role === "Parent" ? "adult" : m.age >= 12 ? "teen" : "junior",
+        favoriteColor: m.color || existingProf?.favoriteColor,
+        tierOverride:
+          m.role === "Parent"
+            ? "adult"
+            : m.ageStatusOverride && m.ageStatusOverride !== "auto"
+              ? m.ageStatusOverride
+              : "auto",
+        ...(isPrimaryAdminMember
+          ? {
+              paymentWallets: {
+                ...(existingProf?.paymentWallets || {}),
+                gpayLinked: googlePayLinked,
+                gpayHandle: googlePayHandle.trim() || adminEmail.trim() || existingProf?.paymentWallets?.gpayHandle || "",
+                applePayLinked: applePayLinked,
+                applePayHandle: applePayHandle.trim() || existingProf?.paymentWallets?.applePayHandle || "",
+                interacLinked: interacLinked,
+                interacEmail: adminEmail.trim() || existingProf?.paymentWallets?.interacEmail || ""
+              }
+            }
+          : {}),
         updatedAt: Date.now()
       };
-      newProfilesMap[prof.id] = prof;
       saveUserProfile(prof);
 
       if (m.role === "Kid") {
+        const existingReward = getKidRewardProfile(m.firstName.trim());
+        const existingPlatforms = existingReward.lastUpdated > 0 ? existingReward.platforms || {} : {};
         saveKidRewardProfile({
           kidName: m.firstName.trim(),
           topWish:
-            rewardMode === "screentime"
+            (existingReward.lastUpdated > 0 && existingReward.topWish) ||
+            (rewardMode === "screentime"
               ? `${screenTimeMinutes} mins Bonus Screen Time`
               : rewardMode === "custom"
                 ? `${customGoalTarget} ${customUnitName}`
-                : `$${baseAllowanceAmount} Weekly Allowance`,
-          targetGoalAmount: baseAllowanceAmount || 15,
+                : `$${baseAllowanceAmount} Weekly Allowance`),
+          targetGoalAmount: baseAllowanceAmount || existingReward.targetGoalAmount || 15,
           platforms: {
+            ...existingPlatforms,
             ...(m.gpayHandle ? { gpay: m.gpayHandle } : {}),
             ...(m.applePayHandle ? { applepay: m.applePayHandle } : {})
           },
@@ -813,10 +842,6 @@ export const CleanSlateOnboardingModal: React.FC<CleanSlateOnboardingModalProps>
         });
       }
     });
-
-    try {
-      localStorage.setItem("weekly_chores_user_profiles_v1", JSON.stringify(newProfilesMap));
-    } catch { }
 
     const inspectionDay =
       weekStartDay === "Monday"

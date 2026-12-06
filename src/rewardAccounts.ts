@@ -373,7 +373,7 @@ export interface KidRewardProfile {
 
 export const STORAGE_KEY_REWARD_PROFILES = "weekly_chores_kid_reward_profiles_v1";
 
-// Default placeholder profiles for Sydney, Cadence, and Mason
+// Default placeholder profiles (lastUpdated: 0 so real Firestore/local profiles ALWAYS win)
 export const DEFAULT_KID_REWARD_PROFILES: Record<string, KidRewardProfile> = {
   Sydney: {
     kidName: "Sydney",
@@ -384,7 +384,7 @@ export const DEFAULT_KID_REWARD_PROFILES: Record<string, KidRewardProfile> = {
       nintendo: "SW-4821-9920-1124",
       apple: "sydney@icloud.com"
     },
-    lastUpdated: Date.now()
+    lastUpdated: 0
   },
   Cadence: {
     kidName: "Cadence",
@@ -394,7 +394,7 @@ export const DEFAULT_KID_REWARD_PROFILES: Record<string, KidRewardProfile> = {
       nintendo: "SW-3104-5829-4401",
       amazon: "https://www.amazon.com/hz/wishlist/ls"
     },
-    lastUpdated: Date.now()
+    lastUpdated: 0
   },
   Mason: {
     kidName: "Mason",
@@ -404,7 +404,7 @@ export const DEFAULT_KID_REWARD_PROFILES: Record<string, KidRewardProfile> = {
       xbox: "MasonGamerX",
       roblox: "MasonBlocker"
     },
-    lastUpdated: Date.now()
+    lastUpdated: 0
   },
   Koda: {
     kidName: "Koda",
@@ -414,7 +414,7 @@ export const DEFAULT_KID_REWARD_PROFILES: Record<string, KidRewardProfile> = {
       steam: "KodaGaming",
       roblox: "KodaBlocks"
     },
-    lastUpdated: Date.now()
+    lastUpdated: 0
   },
   Keyanna: {
     kidName: "Keyanna",
@@ -424,7 +424,7 @@ export const DEFAULT_KID_REWARD_PROFILES: Record<string, KidRewardProfile> = {
       amazon: "https://www.amazon.com/hz/wishlist/ls",
       apple: "keyanna@icloud.com"
     },
-    lastUpdated: Date.now()
+    lastUpdated: 0
   }
 };
 
@@ -464,7 +464,10 @@ export function getKidRewardProfile(kidName: string): KidRewardProfile {
   };
 }
 
-export function saveKidRewardProfile(profile: KidRewardProfile): void {
+export function saveKidRewardProfile(
+  profile: KidRewardProfile,
+  options?: { skipCloudSync?: boolean }
+): void {
   if (typeof window === "undefined") return;
   try {
     const all = getStoredKidRewardProfiles();
@@ -480,7 +483,7 @@ export function saveKidRewardProfile(profile: KidRewardProfile): void {
     const updated: KidRewardProfile = {
       ...profile,
       platforms: profile.platforms || {},
-      lastUpdated: Date.now()
+      lastUpdated: options?.skipCloudSync ? (profile.lastUpdated || Date.now()) : Date.now()
     };
     all[profile.kidName] = updated;
     localStorage.setItem(STORAGE_KEY_REWARD_PROFILES, JSON.stringify(all));
@@ -490,23 +493,25 @@ export function saveKidRewardProfile(profile: KidRewardProfile): void {
       new CustomEvent("household_reward_profile_updated", { detail: updated })
     );
 
-    // 2. Realtime BroadcastChannel & local sync
-    broadcastLocalUpdate({
-      type: "REWARD_PROFILE_UPDATED",
-      profile: updated,
-      timestamp: updated.lastUpdated
-    });
+    if (!options?.skipCloudSync) {
+      // 2. Realtime BroadcastChannel & local sync
+      broadcastLocalUpdate({
+        type: "REWARD_PROFILE_UPDATED",
+        profile: updated,
+        timestamp: updated.lastUpdated
+      });
 
-    // 3. Local dev server cross-browser bridge (Chrome <-> Edge communication)
-    fetch("/__sync-rewards", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "SAVE", profile: updated })
-    }).catch(() => {});
+      // 3. Local dev server cross-browser bridge (Chrome <-> Edge communication)
+      fetch("/__sync-rewards", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "SAVE", profile: updated })
+      }).catch(() => {});
 
-    // 4. Cloud Firebase Firestore sync
-    const session = getStoredDeviceSession();
-    syncKidRewardProfileToFirestore(session.householdId || "household_family_hub", updated).catch(() => {});
+      // 4. Cloud Firebase Firestore sync
+      const session = getStoredDeviceSession();
+      syncKidRewardProfileToFirestore(session.householdId || "household_family_hub", updated).catch(() => {});
+    }
   } catch (err) {
     console.warn("Could not save kid reward profile:", err);
   }

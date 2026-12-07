@@ -58,6 +58,7 @@ export const ChoreRemindersModal: React.FC<ChoreRemindersModalProps> = ({
   const [recurrence, setRecurrence] = useState<ReminderRecurrence>("daily");
   const [oneTimeDate, setOneTimeDate] = useState<string>(defaultDateKey || getTodayDateKey());
   const [customDays, setCustomDays] = useState<number[]>([0, 1, 2, 3, 4]);
+  const [nagUntilPhotoProof, setNagUntilPhotoProof] = useState<boolean>(false);
   const [message, setMessage] = useState<string>("");
   const [savedFlash, setSavedFlash] = useState<boolean>(false);
   const [version, setVersion] = useState<number>(0);
@@ -90,6 +91,7 @@ export const ChoreRemindersModal: React.FC<ChoreRemindersModalProps> = ({
         ? existing.days
         : [0, 1, 2, 3, 4]
     );
+    setNagUntilPhotoProof(Boolean(existing?.nagUntilPhotoProof));
     setMessage(existing?.message || "");
     setSavedFlash(false);
   };
@@ -135,6 +137,8 @@ export const ChoreRemindersModal: React.FC<ChoreRemindersModalProps> = ({
       recurrence,
       oneTimeDate: recurrence === "once" ? (oneTimeDate || getTodayDateKey()) : undefined,
       days: recurrence === "custom_days" || recurrence === "weekly" ? customDays : undefined,
+      nagUntilPhotoProof,
+      nagIntervalMinutes: 10,
       message: message.trim() || undefined,
       choreTitle: editingChore,
       updatedAt: Date.now()
@@ -246,6 +250,11 @@ export const ChoreRemindersModal: React.FC<ChoreRemindersModalProps> = ({
                               <span className="text-slate-300 font-semibold">
                                 {formatRecurrenceSummary(rule)}
                               </span>
+                              {rule.nagUntilPhotoProof && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-rose-500/20 border border-rose-500/40 text-rose-300 font-black text-[9px]">
+                                  🔁 10m 📸
+                                </span>
+                              )}
                             </>
                           ) : (
                             <span className="text-slate-400">Tap to set a reminder time</span>
@@ -396,6 +405,30 @@ export const ChoreRemindersModal: React.FC<ChoreRemindersModalProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Persistent Nag Mode (Repeat every 10 min until Done + Photo Proof) */}
+              <label
+                className={`p-3 rounded-2xl border flex items-start justify-between gap-3 cursor-pointer transition ${
+                  nagUntilPhotoProof
+                    ? "bg-rose-500/15 border-rose-500/50"
+                    : "bg-slate-800/70 border-slate-700 hover:bg-slate-800"
+                }`}
+              >
+                <div className="space-y-0.5">
+                  <div className="text-xs font-black text-white flex items-center gap-1.5">
+                    <span>🔁 Repeat Every 10 Min Until Done + Photo Proof 📸</span>
+                  </div>
+                  <div className="text-[10px] text-slate-300 leading-relaxed">
+                    Parent Nag Mode: keeps sending a fresh Reminder GIF alert every 10 minutes until the chore is checked off <strong>and</strong> photo proof is uploaded (auto-pauses at 10:30 PM).
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={nagUntilPhotoProof}
+                  onChange={(e) => setNagUntilPhotoProof(e.target.checked)}
+                  className="w-5 h-5 accent-rose-500 rounded cursor-pointer mt-0.5 shrink-0"
+                />
+              </label>
 
               {/* Optional Custom Message */}
               <div className="space-y-1.5">

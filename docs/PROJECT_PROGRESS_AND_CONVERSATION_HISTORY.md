@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 17:55:00
+> **Export Date**: 2026-12-06 18:12:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -6323,4 +6323,19 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
   1. Unassigned chores never send alerts.
   2. Each reminder targets **only** the person explicitly assigned to that chore for that day.
   3. Native OS push notifications & background alarms are scheduled/fired **only** on the device belonging to that assigned person (and cancelled on all other devices).
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 248
+**Date / Time**: 2026-12-06T18:12:00-06:00
+
+**User Request**:
+> Lol, can you also add a function for the parents to have the alert recur every ten minutes until it is marked done with picture proof? :D
+
+**Assistant Response**:
+- Added **Persistent Parent Nag Mode (`nagUntilPhotoProof` / 10-minute interval)** to `src/choreNudgeRules.ts` and `src/ChoreRemindersModal.tsx`:
+  - Repeats the reminder alert every 10 minutes with a fresh random Giphy Reminder GIF (and reschedules the native OS background alarm for +10 minutes on the assigned person's phone) until the chore is marked **Done** AND a valid **Photo Proof** is uploaded (automatically pauses at 10:30 PM).
+  - Shows a `🔁 10m 📸` badge on Nag Mode reminders in `ChoreRemindersModal.tsx`.
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.

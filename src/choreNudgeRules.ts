@@ -13,6 +13,7 @@ import { getChoreCanonicalKey, normalizeTaskName } from "./choreUtils";
 import { sendDeviceNotification, syncNativeScheduledReminder, cancelNativeScheduledReminder } from "./pushNotificationService";
 import { getRandomReminderGif } from "./giphyService";
 import { getStoredActiveParentAdmin } from "./userProfiles";
+import { getPhotoProofForChore } from "./chorePhotoTypes";
 
 export type ReminderRecurrence = "once" | "daily" | "weekdays" | "weekly" | "custom_days";
 
@@ -24,6 +25,8 @@ export interface ChoreNudgeConfig {
   days?: number[]; // [0..6] (0=Monday..6=Sunday) for "weekly" / "custom_days"
   targetWindow?: string; // e.g. "After School (3:30 PM – 5:30 PM)"
   message?: string; // e.g. "Friendly reminder to empty the dishwasher before supper! 🍽️"
+  nagUntilPhotoProof?: boolean; // Repeat alert every 10 minutes until marked done WITH photo proof
+  nagIntervalMinutes?: number; // Defaults to 10 when nagUntilPhotoProof is enabled
   choreTitle?: string;
   updatedAt?: number;
 }
@@ -247,17 +250,23 @@ export function recordNudgeSent(entry: AutoNudgeLogEntry): void {
   } catch {}
 }
 
-export function hasNudgeBeenSentToday(dateKey: string, choreKey: string, kidName: string): boolean {
+export function getNudgesSentTodayForChore(dateKey: string, choreKey: string, kidName: string): AutoNudgeLogEntry[] {
   const log = getStoredNudgeSentLog();
   const cKey = getChoreCanonicalKey(choreKey);
   const kClean = (kidName || "").toLowerCase().trim();
 
-  return log.some(
-    e =>
-      e.dateKey === dateKey &&
-      (e.choreKey === cKey || e.choreKey === choreKey) &&
-      (!kClean || e.kidName.toLowerCase().trim() === kClean)
-  );
+  return log
+    .filter(
+      e =>
+        e.dateKey === dateKey &&
+        (e.choreKey === cKey || e.choreKey === choreKey) &&
+        (!kClean || e.kidName.toLowerCase().trim() === kClean)
+    )
+    .sort((a, b) => b.timestamp - a.timestamp);
+}
+
+export function hasNudgeBeenSentToday(dateKey: string, choreKey: string, kidName: string): boolean {
+  return getNudgesSentTodayForChore(dateKey, choreKey, kidName).length > 0;
 }
 
 // 5. Automated Nudge Evaluator
@@ -306,17 +315,39 @@ export function syncDeviceNativeRemindersForToday(
     const rule = getChoreNudgeRule(item.taskTitle);
     const whoLower = String(item.who || "").trim().toLowerCase();
     const isAssignedToMe = Boolean(whoLower) && (whoLower === deviceOwner || whoLower.includes(deviceOwner));
+    const proof = isAssignedToMe ? getPhotoProofForChore(dateKey, item.choreIndex, item.who) : null;
+    const hasValidProof = Boolean(proof && !proof.redoRequested);
+    const isSatisfied = rule?.nagUntilPhotoProof ? (item.done && hasValidProof) : item.done;
 
-    if (!rule || !rule.enabled || !rule.time || item.done || !isAssignedToMe || !isReminderActiveOnDate(rule, dateKey)) {
+    if (!rule || !rule.enabled || !rule.time || isSatisfied || !isAssignedToMe || !isReminderActiveOnDate(rule, dateKey)) {
       cancelNativeScheduledReminder(cKey).catch(() => {});
       return;
     }
 
+    // If nag mode is active and we're already past the initial alert time today (before 10:30 PM),
+    // schedule the next background OS alert for +10 minutes so it keeps nudging even if the app is closed!
+    const now = new Date();
+    const [rH, rM] = rule.time.split(":").map(Number);
+    const ruleMins = (isNaN(rH) ? 16 : rH) * 60 + (isNaN(rM) ? 30 : rM);
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    let scheduleTime = rule.time;
+    if (rule.nagUntilPhotoProof && nowMins >= ruleMins && nowMins < 22 * 60 + 30) {
+      const interval = Math.max(5, rule.nagIntervalMinutes || 10);
+      const nextDt = new Date(now.getTime() + interval * 60 * 1000);
+      scheduleTime = `${String(nextDt.getHours()).padStart(2, "0")}:${String(nextDt.getMinutes()).padStart(2, "0")}`;
+    }
+
     syncNativeScheduledReminder({
       id: cKey,
-      title: `⏰ Chore Reminder: ${item.taskTitle}`,
-      body: rule.message || `Friendly reminder to ${item.taskTitle} (${formatTime24To12(rule.time)})!`,
-      time: rule.time,
+      title: rule.nagUntilPhotoProof
+        ? `⏰ Photo Proof Needed: ${item.taskTitle}`
+        : `⏰ Chore Reminder: ${item.taskTitle}`,
+      body:
+        rule.message ||
+        (rule.nagUntilPhotoProof
+          ? `Reminder to finish "${item.taskTitle}" and upload photo proof 📸!`
+          : `Friendly reminder to ${item.taskTitle} (${formatTime24To12(rule.time)})!`),
+      time: scheduleTime,
       recurrence: "once",
       oneTimeDate: dateKey
     }).catch(() => {});
@@ -336,12 +367,13 @@ export function evaluateAndDispatchAutoNudges(params: NudgeEvaluationParams): nu
   let dispatchedCount = 0;
 
   params.dayChores.forEach(item => {
-    // If chore is already done, no need to remind!
-    if (item.done) return;
-
     const rule = getChoreNudgeRule(item.taskTitle);
     if (!rule || !rule.enabled || !rule.time) return;
     if (!isReminderActiveOnDate(rule, params.dateKey)) return;
+
+    // For normal reminders, skip if chore is already done.
+    // For Persistent Nag Mode (nagUntilPhotoProof), keep going until BOTH done AND valid photo proof exist!
+    if (!rule.nagUntilPhotoProof && item.done) return;
 
     // Parse rule scheduled time
     const [ruleHStr, ruleMStr] = rule.time.split(":");
@@ -351,9 +383,12 @@ export function evaluateAndDispatchAutoNudges(params: NudgeEvaluationParams): nu
 
     const ruleMinutesFromMidnight = ruleH * 60 + ruleM;
 
-    // Fire if current time is within [ruleTime, ruleTime + 90 min]
+    // Normal mode: fire within [ruleTime, ruleTime + 90 min]
+    // Nag mode: fire from ruleTime until 10:30 PM (22:30) every N minutes until done + photo proof
     const diff = currentMinutesFromMidnight - ruleMinutesFromMidnight;
-    if (diff < 0 || diff > 90) return;
+    if (diff < 0) return;
+    if (!rule.nagUntilPhotoProof && diff > 90) return;
+    if (rule.nagUntilPhotoProof && currentMinutesFromMidnight > 22 * 60 + 30) return;
 
     const cKey = getChoreCanonicalKey(item.taskTitle);
 
@@ -383,25 +418,49 @@ export function evaluateAndDispatchAutoNudges(params: NudgeEvaluationParams): nu
     }
 
     targetMembers.forEach(targetName => {
-      // Check if this member already completed their individual part
-      if (item.kidsDone && item.kidsDone[targetName]) return;
+      const isMemberDone = Boolean(item.done || (item.kidsDone && item.kidsDone[targetName]));
+      const existingProof = getPhotoProofForChore(params.dateKey, item.choreIndex, targetName);
+      const hasValidProof = Boolean(existingProof && !existingProof.redoRequested);
 
-      // Check if already reminded today
-      if (hasNudgeBeenSentToday(params.dateKey, cKey, targetName)) return;
+      // Stop if satisfied: normal mode needs done; nag mode needs done + valid photo proof!
+      if (rule.nagUntilPhotoProof) {
+        if (isMemberDone && hasValidProof) return;
+      } else {
+        if (isMemberDone) return;
+      }
+
+      const sentToday = getNudgesSentTodayForChore(params.dateKey, cKey, targetName);
+      if (rule.nagUntilPhotoProof) {
+        const intervalMs = Math.max(5, rule.nagIntervalMinutes || 10) * 60 * 1000;
+        if (sentToday.length > 0 && now.getTime() - sentToday[0].timestamp < intervalMs) {
+          return;
+        }
+      } else {
+        if (sentToday.length > 0) return;
+      }
 
       // Record sent log immediately to prevent duplicate concurrent dispatches
+      const attemptNum = sentToday.length + 1;
       const time12 = formatTime24To12(rule.time);
       recordNudgeSent({
         id: `auto_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         dateKey: params.dateKey,
         choreKey: cKey,
         kidName: targetName,
-        timestamp: Date.now(),
+        timestamp: now.getTime(),
         timeSent: time12
       });
 
-      const customMsg = rule.message || `Friendly reminder to ${item.taskTitle} (${time12})!`;
-      const headline = `⏰ ${item.taskTitle} (${time12})`;
+      const customMsg =
+        rule.message ||
+        (rule.nagUntilPhotoProof
+          ? isMemberDone && !hasValidProof
+            ? `Almost done! Please upload a photo proof 📸 for "${item.taskTitle}" to stop these 10-min reminders!`
+            : `Friendly reminder #${attemptNum} to finish "${item.taskTitle}" and upload photo proof 📸!`
+          : `Friendly reminder to ${item.taskTitle} (${time12})!`);
+      const headline = rule.nagUntilPhotoProof
+        ? `⏰ Reminder #${attemptNum}: ${item.taskTitle} 📸`
+        : `⏰ ${item.taskTitle} (${time12})`;
       const isThisDevicesAssignee = Boolean(deviceOwner) && targetName.toLowerCase().trim() === deviceOwner;
 
       // Fetch a random G-rated "reminder" GIF from Giphy and attach it to the alert!

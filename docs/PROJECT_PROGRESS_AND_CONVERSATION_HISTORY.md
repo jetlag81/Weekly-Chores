@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 18:16:00
+> **Export Date**: 2026-12-06 18:24:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -6351,4 +6351,17 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 
 **Assistant Response**:
 - Split Parent Nag Mode into two independent toggles in `src/ChoreRemindersModal.tsx` and `src/choreNudgeRules.ts`: **`nagMode`** (repeat every 10 minutes until Done) and an optional sub-toggle **`requirePhotoProofForNag`** (`📸 Require Photo Proof to Stop Nag Mode`), with `🔁 10m` vs `🔁 10m 📸` status badges.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 250
+**Date / Time**: 2026-12-06T18:24:00-06:00
+
+**User Request**:
+> The enable checkbox within the alert setup and the enable switch from the alerts main screen need to be synced up (or reverse synced). The checkbox doesn't update the switch when selected.
+
+**Assistant Response**:
+- Fixed two-way synchronization in `src/ChoreRemindersModal.tsx`: `loadChoreIntoEditor` now initializes the editor checkbox strictly from the saved rule's `enabled` state, and toggling the **Alert Enabled** checkbox inside the editor (`handleEditorEnabledToggle`) immediately persists and syncs the rule so the main Alerts screen switch updates instantly.
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.

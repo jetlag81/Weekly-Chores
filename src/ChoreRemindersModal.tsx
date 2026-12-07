@@ -83,7 +83,8 @@ export const ChoreRemindersModal: React.FC<ChoreRemindersModalProps> = ({
   const loadChoreIntoEditor = (title: string) => {
     const existing = getChoreNudgeRule(title);
     setEditingChore(title);
-    setEnabled(existing ? Boolean(existing.enabled) : true);
+    // Sync strictly with the main screen's current enabled switch state
+    setEnabled(Boolean(existing?.enabled));
     setTime(existing?.time || "16:30");
     setRecurrence(existing?.recurrence || "daily");
     setOneTimeDate(existing?.oneTimeDate || defaultDateKey || getTodayDateKey());
@@ -159,6 +160,37 @@ export const ChoreRemindersModal: React.FC<ChoreRemindersModalProps> = ({
     setSavedFlash(true);
     onRemindersUpdated?.();
     setTimeout(() => setSavedFlash(false), 2200);
+  };
+
+  const handleEditorEnabledToggle = async (nextEnabled: boolean) => {
+    setEnabled(nextEnabled);
+    if (!editingChore) return;
+
+    if (nextEnabled) {
+      try {
+        const perm = await getPushPermissionStatus();
+        if (perm === "prompt") {
+          await requestPushNotifications();
+        }
+      } catch {}
+    }
+
+    saveChoreNudgeRule(editingChore, {
+      enabled: nextEnabled,
+      time: time || "16:30",
+      recurrence,
+      oneTimeDate: recurrence === "once" ? (oneTimeDate || getTodayDateKey()) : undefined,
+      days: recurrence === "custom_days" || recurrence === "weekly" ? customDays : undefined,
+      nagMode,
+      requirePhotoProofForNag: nagMode ? requirePhotoProofForNag : false,
+      nagUntilPhotoProof: nagMode && requirePhotoProofForNag,
+      nagIntervalMinutes: 10,
+      message: message.trim() || undefined,
+      choreTitle: editingChore,
+      updatedAt: Date.now()
+    });
+    setVersion(v => v + 1);
+    onRemindersUpdated?.();
   };
 
   const handleQuickToggle = (title: string) => {
@@ -306,7 +338,7 @@ export const ChoreRemindersModal: React.FC<ChoreRemindersModalProps> = ({
                 <input
                   type="checkbox"
                   checked={enabled}
-                  onChange={(e) => setEnabled(e.target.checked)}
+                  onChange={(e) => handleEditorEnabledToggle(e.target.checked)}
                   className="w-5 h-5 accent-amber-500 rounded cursor-pointer"
                 />
               </label>

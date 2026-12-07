@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 18:12:00
+> **Export Date**: 2026-12-06 18:16:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -6338,4 +6338,17 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 - Added **Persistent Parent Nag Mode (`nagUntilPhotoProof` / 10-minute interval)** to `src/choreNudgeRules.ts` and `src/ChoreRemindersModal.tsx`:
   - Repeats the reminder alert every 10 minutes with a fresh random Giphy Reminder GIF (and reschedules the native OS background alarm for +10 minutes on the assigned person's phone) until the chore is marked **Done** AND a valid **Photo Proof** is uploaded (automatically pauses at 10:30 PM).
   - Shows a `🔁 10m 📸` badge on Nag Mode reminders in `ChoreRemindersModal.tsx`.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 249
+**Date / Time**: 2026-12-06T18:16:00-06:00
+
+**User Request**:
+> Perfect, but let's make the photo proof a selectable option for Nag Mode
+
+**Assistant Response**:
+- Split Parent Nag Mode into two independent toggles in `src/ChoreRemindersModal.tsx` and `src/choreNudgeRules.ts`: **`nagMode`** (repeat every 10 minutes until Done) and an optional sub-toggle **`requirePhotoProofForNag`** (`📸 Require Photo Proof to Stop Nag Mode`), with `🔁 10m` vs `🔁 10m 📸` status badges.
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.

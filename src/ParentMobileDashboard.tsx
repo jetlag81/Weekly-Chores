@@ -479,6 +479,14 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
   const [showRemindersModal, setShowRemindersModal] = useState<boolean>(false);
   const [reminderTargetChore, setReminderTargetChore] = useState<string | null>(null);
   const [remindersVersion, setRemindersVersion] = useState<number>(0);
+  const [activeParentReminderPopup, setActiveParentReminderPopup] = useState<{
+    headline: string;
+    message: string;
+    gifUrl?: string;
+    taskTitle?: string;
+    choreIndex?: number;
+    dateKey?: string;
+  } | null>(null);
   const [printPreviewOpts, setPrintPreviewOpts] = useState<PrintableScheduleOptions | null>(null);
   const [printWeeklyNotes, setPrintWeeklyNotes] = useState<string>("");
   const [printPreviewZoom, setPrintPreviewZoom] = useState<"fit" | "full">("fit");
@@ -583,7 +591,25 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
     });
   }, []);
 
-  // Periodic check for automated scheduled nudges
+  // Listen for incoming in-app Reminder Alert GIF popups targeted at this Parent device
+  useEffect(() => {
+    const onReminderFired = (e: any) => {
+      const detail = e?.detail;
+      if (!detail) return;
+      setActiveParentReminderPopup({
+        headline: detail.headline || "⏰ Chore Reminder",
+        message: detail.message || "",
+        gifUrl: detail.gifUrl,
+        taskTitle: detail.taskTitle,
+        choreIndex: detail.choreIndex,
+        dateKey: detail.dateKey
+      });
+    };
+    window.addEventListener("household_reminder_alert_fired", onReminderFired);
+    return () => window.removeEventListener("household_reminder_alert_fired", onReminderFired);
+  }, []);
+
+  // Immediate + 15-second check for automated scheduled chore reminders (uses local phone system clock & DST)
   useEffect(() => {
     const runAutoNudgeCheck = () => {
       try {
@@ -591,18 +617,23 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
         const todayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
         const todayDayChores: Array<{ choreIndex: number; taskTitle: string; who: string; done: boolean; kidsDone?: Record<string, boolean> }> = [];
 
-        const todaySchedule = monthSchedule[todayKey] || {};
-        hubMasterChores.forEach((cr: any, idx: number) => {
-          const taskTitle = cr.task || (cr.row ? cr.row[0] : "") || "";
+        const sourceRows = choreRows.length > 0
+          ? choreRows
+          : hubMasterChores.map((cr: any, idx: number) => ({
+              index_: cr.index_ !== undefined ? cr.index_ : idx,
+              task: cr.task || (cr.row ? cr.row[0] : "") || ""
+            }));
+
+        sourceRows.forEach((cr: any, idx: number) => {
+          const taskTitle = cr.task || "";
           const cIndex = cr.index_ !== undefined ? cr.index_ : idx;
-          const cKey = getChoreCanonicalKey(taskTitle);
-          const status = todaySchedule[cIndex] || (taskTitle ? todaySchedule[taskTitle] : null) || (cKey ? todaySchedule[cKey] : null) || {};
+          const status = getChoreStatus(todayKey, cIndex, taskTitle);
           todayDayChores.push({
             choreIndex: cIndex,
             taskTitle,
-            who: status.who || cr.rotationGroup || "",
-            done: Boolean(status.done),
-            kidsDone: status.kidsDone || {}
+            who: String(status?.who || "").trim(),
+            done: Boolean(status?.done),
+            kidsDone: status?.kidsDone || {}
           });
         });
 
@@ -618,11 +649,13 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
       }
     };
 
-    const timer = setInterval(runAutoNudgeCheck, 300000);
+    // Run immediately on mount & whenever schedule or reminder rules change (also syncs native OS alarms!)
+    runAutoNudgeCheck();
+    const timer = setInterval(runAutoNudgeCheck, 15000);
     return () => {
       clearInterval(timer);
     };
-  }, [monthSchedule, hubMasterChores, familyMembers]);
+  }, [monthSchedule, choreRows, hubMasterChores, familyMembers, getChoreStatus, remindersVersion]);
 
   const toggleKidExpanded = (kidName: string) => {
     setExpandedKids(prev => ({ ...prev, [kidName]: !prev[kidName] }));
@@ -2320,6 +2353,74 @@ export const ParentMobileDashboard: React.FC<ParentMobileDashboardProps> = ({
           </div>
         );
       })()}
+
+      {/* Parent In-App Reminder Alert GIF Popup */}
+      {activeParentReminderPopup && (
+        <div
+          className="fixed inset-0 z-50 modal-safe-area bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setActiveParentReminderPopup(null)}
+        >
+          <div
+            className="max-w-sm w-full max-h-full overflow-y-auto bg-slate-900 border border-amber-500/50 rounded-3xl shadow-2xl overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 bg-gradient-to-r from-amber-600 via-orange-600 to-rose-600 text-white flex items-center justify-between gap-2">
+              <div className="font-black text-sm leading-tight">
+                {activeParentReminderPopup.headline}
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveParentReminderPopup(null)}
+                className="w-7 h-7 rounded-xl bg-white/20 hover:bg-white/30 text-white font-bold text-xs flex items-center justify-center cursor-pointer shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+            {activeParentReminderPopup.gifUrl && (
+              <div className="bg-slate-950 flex items-center justify-center max-h-56 overflow-hidden">
+                <img
+                  src={activeParentReminderPopup.gifUrl}
+                  alt="Chore reminder"
+                  className="w-full max-h-56 object-contain"
+                />
+              </div>
+            )}
+            <div className="p-4 space-y-3">
+              <p className="text-xs font-semibold text-slate-200 leading-relaxed">
+                {activeParentReminderPopup.message}
+              </p>
+              <div className="flex items-center gap-2">
+                {activeParentReminderPopup.dateKey &&
+                  activeParentReminderPopup.choreIndex !== undefined &&
+                  onUpdateChore && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateChore(
+                          activeParentReminderPopup.dateKey!,
+                          activeParentReminderPopup.choreIndex!,
+                          { done: true },
+                          activeParentReminderPopup.taskTitle
+                        );
+                        setActiveParentReminderPopup(null);
+                      }}
+                      className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition cursor-pointer"
+                    >
+                      Mark Done ✓
+                    </button>
+                  )}
+                <button
+                  type="button"
+                  onClick={() => setActiveParentReminderPopup(null)}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs transition cursor-pointer"
+                >
+                  Got It
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Chore Reminder Alerts Modal (Specific Times, One-Time or Recurring) */}
       {showRemindersModal && (

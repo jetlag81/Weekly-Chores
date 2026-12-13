@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-06 18:24:00
+> **Export Date**: 2026-12-13 12:20:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -6364,4 +6364,22 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
 
 **Assistant Response**:
 - Fixed two-way synchronization in `src/ChoreRemindersModal.tsx`: `loadChoreIntoEditor` now initializes the editor checkbox strictly from the saved rule's `enabled` state, and toggling the **Alert Enabled** checkbox inside the editor (`handleEditorEnabledToggle`) immediately persists and syncs the rule so the main Alerts screen switch updates instantly.
+- Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+---
+
+### Turn 251
+**Date / Time**: 2026-12-13T12:20:00-06:00
+
+**User Request**:
+> I've set a couple of test alerts to go off for myself but they didn't work. Are alerts set only to register for kids? Also, we should check how the date and time works in the app. What is it syncing to and are there any DST settings? I think it should by default just sync to the phone's system settings.
+
+**Assistant Response**:
+- Fixed 4 root causes that prevented Parent reminder alerts from firing:
+  1. `ParentMobileDashboard.tsx` previously polled only every 5 minutes (`300000ms`), never ran immediately on mount/save, and read raw `monthSchedule` instead of `getChoreStatus` (falling back to `rotationGroup` like `"All Non-Casual"` instead of `"Thom"`). Switched to `getChoreStatus`, immediate execution on mount/save, and 15-second polling.
+  2. Added nickname + firstName alias matching (`getCurrentDeviceOwnerAliases` / `doesTargetMatchDeviceOwner`) in `src/choreNudgeRules.ts` so `"Thom"` and `"Daddio"` (or `"Meghan"` and `"The Boss"`) always match.
+  3. Added an in-app **Parent Reminder Alert GIF Popup** (`.modal-safe-area`, with Giphy Reminder GIF + **Mark Done ✓** + **Got It**) in `src/ParentMobileDashboard.tsx`.
+  4. Added a **`Test Now`** button in `src/ChoreRemindersModal.tsx` to verify both native OS push notifications and the Reminder GIF popup in 1 tap.
+- Confirmed date/time/DST handling: all chore dates and reminder schedules automatically use the phone's native local system clock (`new Date()` local timezone & DST).
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.

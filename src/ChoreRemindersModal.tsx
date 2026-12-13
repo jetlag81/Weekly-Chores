@@ -18,7 +18,8 @@ import {
   type ChoreNudgeConfig,
   type ReminderRecurrence
 } from "./choreNudgeRules";
-import { getPushPermissionStatus, requestPushNotifications } from "./pushNotificationService";
+import { getPushPermissionStatus, requestPushNotifications, sendDeviceNotification } from "./pushNotificationService";
+import { getRandomReminderGif } from "./giphyService";
 
 export interface ChoreRemindersModalProps {
   isOpen: boolean;
@@ -508,23 +509,48 @@ export const ChoreRemindersModal: React.FC<ChoreRemindersModalProps> = ({
                 />
               </div>
 
-              {/* Save Button */}
-              <button
-                type="submit"
-                className="w-full py-3 px-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md transition cursor-pointer flex items-center justify-center gap-2"
-              >
-                {savedFlash ? (
-                  <>
-                    <Check className="w-4 h-4 stroke-[3]" />
-                    <span>Reminder Alert Saved &amp; Synced!</span>
-                  </>
-                ) : (
-                  <>
-                    <Bell className="w-4 h-4" />
-                    <span>Save Reminder Alert</span>
-                  </>
-                )}
-              </button>
+              {/* Save + Test Alert Buttons */}
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  className="flex-1 py-3 px-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md transition cursor-pointer flex items-center justify-center gap-2"
+                >
+                  {savedFlash ? (
+                    <>
+                      <Check className="w-4 h-4 stroke-[3]" />
+                      <span>Saved &amp; Synced!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Bell className="w-4 h-4" />
+                      <span>Save Alert</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!editingChore) return;
+                    const perm = await getPushPermissionStatus();
+                    if (perm === "prompt") {
+                      await requestPushNotifications();
+                    }
+                    const headline = `⏰ Test Alert: ${editingChore}`;
+                    const body = message.trim() || `Friendly reminder to ${editingChore} (${formatTime24To12(time)})!`;
+                    sendDeviceNotification({ title: headline, body, tag: `test_reminder_${Date.now()}` }).catch(() => {});
+                    const gifUrl = await getRandomReminderGif();
+                    window.dispatchEvent(
+                      new CustomEvent("household_reminder_alert_fired", {
+                        detail: { headline, message: body, gifUrl, taskTitle: editingChore }
+                      })
+                    );
+                  }}
+                  className="py-3 px-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-extrabold text-xs transition cursor-pointer shrink-0"
+                  title="Send a test alert with a random Reminder GIF right now"
+                >
+                  Test Now
+                </button>
+              </div>
             </form>
           )}
         </div>

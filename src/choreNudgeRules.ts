@@ -12,7 +12,7 @@ import { saveActivityEvent, playHouseholdRemoteChime } from "./activityFeed";
 import { getChoreCanonicalKey, normalizeTaskName } from "./choreUtils";
 import { sendDeviceNotification, syncNativeScheduledReminder, cancelNativeScheduledReminder } from "./pushNotificationService";
 import { getRandomReminderGif } from "./giphyService";
-import { getStoredActiveParentAdmin } from "./userProfiles";
+import { getStoredActiveParentAdmin, getUserProfile } from "./userProfiles";
 import { getPhotoProofForChore } from "./chorePhotoTypes";
 
 export type ReminderRecurrence = "once" | "daily" | "weekdays" | "weekly" | "custom_days";
@@ -287,12 +287,37 @@ export interface NudgeEvaluationParams {
   onNudgeDispatched?: (kidName: string, choreTitle: string, time: string) => void;
 }
 
-function getCurrentDeviceOwnerName(): string {
+function getCurrentDeviceOwnerAliases(): string[] {
   const session = getStoredDeviceSession();
-  if (session.role === "kid" && session.kidName) {
-    return session.kidName.trim().toLowerCase();
+  const raw =
+    session.role === "kid" && session.kidName
+      ? session.kidName
+      : String(session.parentName || getStoredActiveParentAdmin() || "");
+  const clean = raw.trim().toLowerCase();
+  if (!clean) return [];
+  const aliases = new Set<string>([clean]);
+  try {
+    const prof = getUserProfile(raw);
+    if (prof?.id) aliases.add(prof.id.trim().toLowerCase());
+    if (prof?.firstName) aliases.add(prof.firstName.trim().toLowerCase());
+    if (prof?.nickname) aliases.add(prof.nickname.trim().toLowerCase());
+  } catch {}
+  return Array.from(aliases).filter(Boolean);
+}
+
+function doesTargetMatchDeviceOwner(targetName: string, ownerAliases: string[]): boolean {
+  const t = String(targetName || "").trim().toLowerCase();
+  if (!t || ownerAliases.length === 0) return false;
+  if (ownerAliases.some(a => a === t || t.includes(a) || a.includes(t))) return true;
+  try {
+    const prof = getUserProfile(targetName);
+    const tAliases = [prof?.id, prof?.firstName, prof?.nickname]
+      .filter(Boolean)
+      .map(s => String(s).trim().toLowerCase());
+    return tAliases.some(ta => ownerAliases.includes(ta));
+  } catch {
+    return false;
   }
-  return String(session.parentName || getStoredActiveParentAdmin() || "").trim().toLowerCase();
 }
 
 /**
@@ -309,14 +334,13 @@ export function syncDeviceNativeRemindersForToday(
     kidsDone?: Record<string, boolean>;
   }>
 ): void {
-  const deviceOwner = getCurrentDeviceOwnerName();
-  if (!deviceOwner) return;
+  const ownerAliases = getCurrentDeviceOwnerAliases();
+  if (ownerAliases.length === 0) return;
 
   dayChores.forEach(item => {
     const cKey = getChoreCanonicalKey(item.taskTitle);
     const rule = getChoreNudgeRule(item.taskTitle);
-    const whoLower = String(item.who || "").trim().toLowerCase();
-    const isAssignedToMe = Boolean(whoLower) && (whoLower === deviceOwner || whoLower.includes(deviceOwner));
+    const isAssignedToMe = doesTargetMatchDeviceOwner(item.who, ownerAliases);
     const isNagActive = Boolean(rule?.nagMode || rule?.nagUntilPhotoProof);
     const requirePhoto = Boolean(
       rule?.requirePhotoProofForNag !== undefined ? rule.requirePhotoProofForNag : rule?.nagUntilPhotoProof
@@ -365,7 +389,7 @@ export function evaluateAndDispatchAutoNudges(params: NudgeEvaluationParams): nu
   const currentHours = now.getHours();
   const currentMinutes = now.getMinutes();
   const currentMinutesFromMidnight = currentHours * 60 + currentMinutes;
-  const deviceOwner = getCurrentDeviceOwnerName();
+  const ownerAliases = getCurrentDeviceOwnerAliases();
 
   // Keep native OS background alarms synced strictly to this device's assigned chores for today
   syncDeviceNativeRemindersForToday(params.dateKey, params.dayChores);
@@ -473,12 +497,12 @@ export function evaluateAndDispatchAutoNudges(params: NudgeEvaluationParams): nu
       const headline = isNagActive
         ? `⏰ Reminder #${attemptNum}: ${item.taskTitle}${requirePhoto ? " 📸" : ""}`
         : `⏰ ${item.taskTitle} (${time12})`;
-      const isThisDevicesAssignee = Boolean(deviceOwner) && targetName.toLowerCase().trim() === deviceOwner;
+      const isThisDevicesAssignee = doesTargetMatchDeviceOwner(targetName, ownerAliases);
 
       // Fetch a random G-rated "reminder" GIF from Giphy and attach it to the alert!
       getRandomReminderGif()
         .then((gifUrl) => {
-          sendParentNudge({
+          const dispatched = sendParentNudge({
             targetKid: targetName,
             type: "nudge",
             headline,
@@ -486,15 +510,29 @@ export function evaluateAndDispatchAutoNudges(params: NudgeEvaluationParams): nu
             fromParent: "Chore Reminder ⏰",
             gifUrl
           });
+          if (isThisDevicesAssignee && typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("household_reminder_alert_fired", {
+                detail: { ...dispatched, choreIndex: item.choreIndex, taskTitle: item.taskTitle, dateKey: params.dateKey }
+              })
+            );
+          }
         })
         .catch(() => {
-          sendParentNudge({
+          const dispatched = sendParentNudge({
             targetKid: targetName,
             type: "nudge",
             headline,
             message: customMsg,
             fromParent: "Chore Reminder ⏰"
           });
+          if (isThisDevicesAssignee && typeof window !== "undefined") {
+            window.dispatchEvent(
+              new CustomEvent("household_reminder_alert_fired", {
+                detail: { ...dispatched, choreIndex: item.choreIndex, taskTitle: item.taskTitle, dateKey: params.dateKey }
+              })
+            );
+          }
         });
 
       // Only fire the local OS push notification on the assigned person's own device!

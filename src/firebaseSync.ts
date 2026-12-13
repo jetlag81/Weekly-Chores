@@ -299,7 +299,7 @@ export async function testFirebaseConnection(config: FirebaseConfig): Promise<{ 
 export async function syncChoreToFirestore(
   householdId: string,
   dateKey: string,
-  choreIndex: number,
+  choreIndex: number | string,
   patch: Record<string, unknown>
 ): Promise<void> {
   const { db } = initFirebase();
@@ -317,6 +317,39 @@ export async function syncChoreToFirestore(
     );
   } catch (err) {
     console.warn("Firestore chore sync write failed (will use local):", err);
+  }
+}
+
+// Sync an entire day or multi-day schedule map to Firestore (used by Auto-Assign)
+export async function syncScheduleBatchToFirestore(
+  householdId: string,
+  daysPatch: Record<string, Record<string, unknown>>
+): Promise<void> {
+  const { db } = initFirebase();
+  if (!db) return;
+
+  const dateKeys = Object.keys(daysPatch || {});
+  if (dateKeys.length === 0) return;
+
+  const now = Date.now();
+  try {
+    await Promise.all(
+      dateKeys.map(async dateKey => {
+        const dayEntries = daysPatch[dateKey];
+        if (!dayEntries || Object.keys(dayEntries).length === 0) return;
+        const scheduleRef = doc(db, "households", householdId, "schedule", dateKey);
+        await setDoc(
+          scheduleRef,
+          {
+            ...dayEntries,
+            lastUpdated: now
+          },
+          { merge: true }
+        );
+      })
+    );
+  } catch (err) {
+    console.warn("Firestore batch schedule sync failed (will use local):", err);
   }
 }
 

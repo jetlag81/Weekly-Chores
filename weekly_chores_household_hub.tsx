@@ -52,6 +52,7 @@ import {
   subscribeToRealtimeSync,
   broadcastLocalUpdate,
   syncChoreToFirestore,
+  syncScheduleBatchToFirestore,
   subscribeToFirestoreSchedule,
   subscribeToFirestoreUserProfiles,
   subscribeToFirestoreRewardProfiles,
@@ -78,6 +79,7 @@ import { ParentMobileDashboard } from "./src/ParentMobileDashboard";
 import { ParentPhotoReviewModal } from "./src/ParentPhotoReviewModal";
 import { ParentPhotoInboxModal } from "./src/ParentPhotoInboxModal";
 import { sendDeviceNotification } from "./src/pushNotificationService";
+import { buildAutoAssignSchedule } from "./src/autoAssignEngine";
 import {
   getPhotoProofForChore,
   getPendingPhotoProofsCount,
@@ -2706,6 +2708,19 @@ function App({
         setActivities([]);
         return;
       }
+      if (msg.type === "SCHEDULE_BATCH_UPDATED" && msg.days) {
+        setMonthSchedule(prev => {
+          const next = { ...prev };
+          Object.keys(msg.days).forEach(dKey => {
+            next[dKey] = {
+              ...(prev[dKey] || {}),
+              ...msg.days[dKey]
+            };
+          });
+          return next;
+        });
+        return;
+      }
       if (msg.type === "CHORE_UPDATED") {
         const cKey = msg.canonicalKey || (msg.taskTitle ? getChoreCanonicalKey(msg.taskTitle) : "");
         const norm = msg.normKey || (msg.taskTitle ? normalizeTaskName(msg.taskTitle) : "");
@@ -4348,18 +4363,41 @@ function App({
   });
   const handleAutoAssignCurrentWeek = () => {
     const targetStartDate = activeSyncWeek || getCurrentWeekMonday().dateKey;
-    const newSchedule = generateWeekAssignments(targetStartDate, choreRows);
     const parsedStart = parseDateKey(targetStartDate) || {
       year: 2026,
       month: 9,
       day: 12
     };
     const targetWeekDays = getWeekDaysForDate(parsedStart.year, parsedStart.month, parsedStart.day);
+    const activeRegular = familyMembers
+      .filter(m => m.active !== false && m.type === "regular")
+      .map(m => m.name);
+    const activeBiWeekly = familyMembers
+      .filter(m => m.active !== false && m.type === "biweekly")
+      .map(m => m.name);
+
+    const { updatedSchedule, firestoreDaysPatch } = buildAutoAssignSchedule({
+      weeks: [targetWeekDays],
+      choreRows,
+      regularSelected: activeRegular.length > 0 ? activeRegular : ["Thom", "Meghan", "Sydney"],
+      biWeeklySelected: activeBiWeekly,
+      familyMembers,
+      existingSchedule: monthSchedule,
+      getChoreFreq,
+      isBiWeeklyPresentOnDate: (y, m, d) => {
+        const bw = getBiWeeklyStatus(y, m, d);
+        return bw.isFullStay || bw.isDepartureDay;
+      },
+      isCurbsideActiveOnDate,
+      getSundaySupperAssignee,
+      preserveCompletion: true
+    });
+
     const editsPatch = {};
 
     if (printableRangeIndex >= 0) {
       choreRows.forEach(cr => {
-        var _a2, _b2, _c2, _d, _e, _f;
+        var _a2;
         const taskTitle = cr.task || ((_a2 = cr.row) == null ? void 0 : _a2[0]) || "";
         const pRow = findPrintableRow(taskTitle, cr.index_);
         if (!pRow) return;
@@ -4371,21 +4409,18 @@ function App({
 
         const choreFreq = getChoreFreq(cr);
         const isStreamlined = isStreamlinedWeeklyTask(taskTitle, choreFreq);
+        const cKey = getChoreCanonicalKey(taskTitle);
 
         const rowUpdates = new Array(15).fill(void 0);
         let hasChanges = false;
         let weeklyAssignedWho = "";
 
         for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
-          const d = new Date(parsedStart.year, parsedStart.month, parsedStart.day + dayOffset);
-          const dKey = formatDateKey(d.getFullYear(), d.getMonth(), d.getDate());
-          let assignedWho = ((_b2 = (_a2 = newSchedule[dKey]) == null ? void 0 : _a2[cr.index_]) == null ? void 0 : _b2.who) || ((_d = (_c2 = newSchedule[dKey]) == null ? void 0 : _c2[cr.task]) == null ? void 0 : _d.who) || ((_f = (_e = newSchedule[dKey]) == null ? void 0 : _e[getChoreCanonicalKey(cr.task)]) == null ? void 0 : _f.who) || "";
-          if (assignedWho === "Cadence" || assignedWho === "Mason") {
-            const bw = getBiWeeklyStatus(d.getFullYear(), d.getMonth(), d.getDate());
-            if (!bw.isFullStay && !bw.isDepartureDay) {
-              assignedWho = "";
-            }
-          }
+          const dObj = targetWeekDays[dayOffset];
+          const dKey = dObj.dateKey;
+          const dayMap = updatedSchedule[dKey] || {};
+          const entry = (cKey ? dayMap[cKey] : null) || dayMap[cr.index_] || (taskTitle ? dayMap[taskTitle] : null);
+          const assignedWho = (entry && entry.who) || "";
           const whoCol = 1 + dayOffset * 2;
           rowUpdates[whoCol] = assignedWho;
           hasChanges = true;
@@ -4400,29 +4435,20 @@ function App({
 
           editsPatch[cr.index_] = {
             ...(choreEdits[cr.index_] || {}),
-            who: weeklyAssignedWho,
-            rotationGroup: weeklyAssignedWho
+            who: weeklyAssignedWho
           };
           if (taskTitle) {
             editsPatch[taskTitle.toLowerCase().trim()] = {
               ...(choreEdits[taskTitle.toLowerCase().trim()] || {}),
-              who: weeklyAssignedWho,
-              rotationGroup: weeklyAssignedWho
+              who: weeklyAssignedWho
             };
           }
-
-          // Propagate weekly assignment across all days of this week in newSchedule so getSingleWeeklyStatus finds it immediately
-          targetWeekDays.forEach(dObj => {
-            if (newSchedule[dObj.dateKey]) {
-              const prevEntry = newSchedule[dObj.dateKey][cr.index_] || { done: false, kidsDone: {} };
-              const updatedEntry = { ...prevEntry, who: weeklyAssignedWho };
-              newSchedule[dObj.dateKey][cr.index_] = updatedEntry;
-              if (taskTitle) {
-                newSchedule[dObj.dateKey][taskTitle] = updatedEntry;
-                newSchedule[dObj.dateKey][taskTitle.toLowerCase().trim()] = updatedEntry;
-              }
-            }
-          });
+          if (cKey) {
+            editsPatch[cKey] = {
+              ...(choreEdits[cKey] || {}),
+              who: weeklyAssignedWho
+            };
+          }
         }
 
         if (hasChanges) {
@@ -4431,12 +4457,7 @@ function App({
       });
     }
 
-    setMonthSchedule(prev => ({
-      ...{
-        ...prev
-      },
-      ...newSchedule
-    }));
+    setMonthSchedule(updatedSchedule);
 
     if (Object.keys(editsPatch).length > 0) {
       setChoreEdits(prev => ({
@@ -4444,6 +4465,19 @@ function App({
         ...editsPatch
       }));
     }
+
+    const householdId = (deviceSession == null ? void 0 : deviceSession.householdId) || "household_family_hub";
+    syncScheduleBatchToFirestore(householdId, firestoreDaysPatch).catch(() => {});
+    const weekDaysBroadcast: Record<string, any> = {};
+    targetWeekDays.forEach(d => {
+      if (updatedSchedule[d.dateKey]) {
+        weekDaysBroadcast[d.dateKey] = updatedSchedule[d.dateKey];
+      }
+    });
+    broadcastLocalUpdate({
+      type: "SCHEDULE_BATCH_UPDATED",
+      days: weekDaysBroadcast
+    });
 
     setNotice(`Distributed daily & weekly scheduled chores for week of ${targetStartDate} across active household members (Tidy Bedrooms & Laundry remain individual checklists)!`);
     setTimeout(() => setNotice(null), 4500);
@@ -5286,12 +5320,21 @@ function App({
       canonicalKey: cKey
     });
 
+    const householdId = (deviceSession == null ? void 0 : deviceSession.householdId) || "household_family_hub";
     syncChoreToFirestore(
-      (deviceSession == null ? void 0 : deviceSession.householdId) || "household_family_hub",
+      householdId,
       dateKey,
       effectiveIndex,
       patch
     );
+    if (cKey) {
+      syncChoreToFirestore(
+        householdId,
+        dateKey,
+        cKey,
+        patch
+      );
+    }
 
     const pRow = findPrintableRow(choreTask, effectiveIndex);
     if (printableRangeIndex >= 0 && pRow) {
@@ -5409,12 +5452,21 @@ function App({
       canonicalKey: cKey
     });
 
+    const householdId = (deviceSession == null ? void 0 : deviceSession.householdId) || "household_family_hub";
     syncChoreToFirestore(
-      (deviceSession == null ? void 0 : deviceSession.householdId) || "household_family_hub",
+      householdId,
       dateKey,
       effectiveIndex,
       patch
     );
+    if (cKey) {
+      syncChoreToFirestore(
+        householdId,
+        dateKey,
+        cKey,
+        patch
+      );
+    }
 
     const pRow = findPrintableRow(choreTask, effectiveIndex);
     if (printableRangeIndex >= 0 && pRow) {
@@ -6243,188 +6295,26 @@ function App({
     const regular = regularSelected || [];
     const biWeekly = biWeeklySelected || [];
     if (regular.length === 0 && biWeekly.length === 0) return;
-    const updated = {
-      ...monthSchedule
-    };
-    let dayStartOffset = 0;
-    let weeklyKidCounter = 0;
-    let weeklyCleanerCounter = 0;
-    let weeklyCurbsideCounter = 0;
-    const editsPatch = {};
 
-    calendarWeeks.forEach(week => {
-      week.forEach(dayObj => {
-        const dKey = dayObj.dateKey;
-        if (!updated[dKey]) updated[dKey] = {};
-        const biWeeklyStatus = getBiWeeklyStatus(dayObj.year, dayObj.month, dayObj.day);
-        const areKidsInResidence = biWeeklyStatus.isFullStay || biWeeklyStatus.isDepartureDay;
-        const dayMembers = [...regular];
-        if (areKidsInResidence) {
-          dayMembers.push(...biWeekly);
-        }
-        if (dayMembers.length === 0) return;
-        const scheduledChoresForDay = choreRows.filter(cr => {
-          var _a2;
-          const taskT = cr.task || ((_a2 = cr.row) == null ? void 0 : _a2[0]) || "";
-          const tLow = taskT.toLowerCase();
-          const freq = getChoreFreq(cr);
-          if (tLow.includes("deep clean") || tLow.includes("feeding station")) {
-            return dayObj.dayOfWeekIndex === 6;
-          }
-          if (tLow.includes("recycling")) {
-            return dayObj.dayOfWeekIndex === 3 && isCurbsideActiveOnDate("recycling", dayObj.year, dayObj.month, dayObj.day);
-          }
-          if (tLow.includes("waste")) {
-            return dayObj.dayOfWeekIndex === 3 && isCurbsideActiveOnDate("waste", dayObj.year, dayObj.month, dayObj.day);
-          }
-          if (tLow.includes("basement")) {
-            return dayObj.dayOfWeekIndex === 5;
-          }
-          if (freq.frequency === "biweekly") {
-            return dayObj.dayOfWeekIndex === freq.dayOfWeek && isCurbsideActiveOnDate(taskT, dayObj.year, dayObj.month, dayObj.day);
-          }
-          if (freq.frequency === "weekly") {
-            return dayObj.dayOfWeekIndex === freq.dayOfWeek;
-          }
-          return true;
-        });
-        const nonCasualWorkers = dayMembers.filter(name => {
-          const mem = getMember(name);
-          return mem && mem.type !== "casual";
-        });
-        const activeWorkers = nonCasualWorkers.length > 0 ? nonCasualWorkers : dayMembers;
-        const kidsWorkers = activeWorkers.filter(name => {
-          const mem = getMember(name);
-          const roleLower = String((mem == null ? void 0 : mem.role) || "").toLowerCase();
-          return !roleLower.includes("parent") && !roleLower.includes("overseer");
-        });
-        let choreAssignCounter = 0;
-        scheduledChoresForDay.forEach(cr => {
-          var _a2;
-          const current = updated[dKey][cr.index_] || {
-            who: "",
-            done: false,
-            kidsDone: {}
-          };
-          const taskTitle = cr.task || ((_a2 = cr.row) == null ? void 0 : _a2[0]) || "";
-          const groupLower = String(cr.rotationGroup || "").toLowerCase();
-          const tLower = taskTitle.toLowerCase();
-
-          // 1. Tidy Bedrooms and Laundry Tasks: Excluded from auto-assign (multi-kid personal checklists)
-          if (isKidsChecklistChore(taskTitle)) {
-            updated[dKey][cr.index_] = {
-              who: "",
-              done: current.done,
-              kidsDone: current.kidsDone || {}
-            };
-            return;
-          }
-
-          // Walk Dogs: Excluded from auto-assign (purely a bonus task)
-          if (tLower.includes("walk dog") || tLower.includes("walk dogs")) {
-            updated[dKey][cr.index_] = {
-              who: "",
-              done: current.done,
-              kidsDone: current.kidsDone || {}
-            };
-            return;
-          }
-
-          // 2. Sunday Supper: Parent rule
-          if (dayObj.dayOfWeekIndex === 6 && tLower.includes("supper")) {
-            const overseers = familyMembers.filter(m => m.role === "Overseer Supreme" || String(m.role || "").toLowerCase().includes("parent")).map(m => m.name);
-            const parentList = overseers.length > 0 ? overseers : ["Thom", "Meghan"];
-            const sundayCook = getSundaySupperAssignee(dayObj.year, dayObj.month, dayObj.day, parentList);
-            updated[dKey][cr.index_] = {
-              who: sundayCook,
-              done: current.done,
-              kidsDone: current.kidsDone || {}
-            };
-            return;
-          }
-
-          // 3. Weekly tasks: Clean Basement (Kids), Feeding Station Deep Clean (Active Workers), Curbside (Active Workers), Sign-Off (Parents)
-          if (tLower.includes("basement")) {
-            const kidPool = kidsWorkers.length > 0 ? kidsWorkers : (areKidsInResidence ? ["Sydney", "Cadence", "Mason"] : ["Sydney"]);
-            const assignee = kidPool.length > 0 ? kidPool[weeklyKidCounter % kidPool.length] : "Sydney";
-            updated[dKey][cr.index_] = {
-              who: assignee,
-              done: current.done,
-              kidsDone: current.kidsDone || {}
-            };
-            weeklyKidCounter++;
-            return;
-          }
-          if (tLower.includes("deep clean") || tLower.includes("feeding station")) {
-            const assignee = activeWorkers[weeklyCleanerCounter % activeWorkers.length];
-            updated[dKey][cr.index_] = {
-              who: assignee,
-              done: current.done,
-              kidsDone: current.kidsDone || {}
-            };
-            weeklyCleanerCounter++;
-            return;
-          }
-          if (tLower.includes("recycling") || tLower.includes("waste")) {
-            const assignee = activeWorkers[weeklyCurbsideCounter % activeWorkers.length];
-            updated[dKey][cr.index_] = {
-              who: assignee,
-              done: current.done,
-              kidsDone: current.kidsDone || {}
-            };
-            weeklyCurbsideCounter++;
-            return;
-          }
-          if (tLower.includes("sign-off") || tLower.includes("inspection")) {
-            updated[dKey][cr.index_] = {
-              who: "Parents",
-              done: current.done,
-              kidsDone: current.kidsDone || {}
-            };
-            return;
-          }
-
-          // 4. Daily tasks & general chores
-          if (groupLower === "parents" || groupLower.includes("parent") && !groupLower.includes("kid") && !groupLower.includes("non-casual") && !groupLower.includes("all")) {
-            const overseers = familyMembers.filter(m => m.role === "Overseer Supreme" || String(m.role || "").toLowerCase().includes("parent")).map(m => m.name);
-            const parentAssignee = overseers.length > 0 ? overseers[(dayStartOffset + choreAssignCounter) % overseers.length] : "Thom";
-            choreAssignCounter++;
-            updated[dKey][cr.index_] = {
-              who: parentAssignee,
-              done: current.done,
-              kidsDone: current.kidsDone || {}
-            };
-            return;
-          }
-          if ((groupLower === "kids" || groupLower.includes("kid")) && kidsWorkers.length > 0) {
-            let kidAssignee = kidsWorkers[(dayStartOffset + choreAssignCounter) % kidsWorkers.length];
-            choreAssignCounter++;
-            if (!areKidsInResidence && (kidAssignee === "Cadence" || kidAssignee === "Mason")) {
-              kidAssignee = kidsWorkers.find(k => k !== "Cadence" && k !== "Mason") || "Sydney";
-            }
-            updated[dKey][cr.index_] = {
-              who: kidAssignee,
-              done: current.done,
-              kidsDone: current.kidsDone || {}
-            };
-            return;
-          }
-          let assignedPerson = activeWorkers[(dayStartOffset + choreAssignCounter) % activeWorkers.length];
-          choreAssignCounter++;
-          if (!areKidsInResidence && (assignedPerson === "Cadence" || assignedPerson === "Mason")) {
-            assignedPerson = kidsWorkers.find(k => k !== "Cadence" && k !== "Mason") || activeWorkers.find(k => k !== "Cadence" && k !== "Mason") || "Sydney";
-          }
-          updated[dKey][cr.index_] = {
-            who: assignedPerson,
-            done: current.done,
-            kidsDone: current.kidsDone || {}
-          };
-        });
-        dayStartOffset = (dayStartOffset + 1) % dayMembers.length;
-      });
+    const { updatedSchedule, firestoreDaysPatch } = buildAutoAssignSchedule({
+      weeks: calendarWeeks,
+      choreRows,
+      regularSelected: regular,
+      biWeeklySelected: biWeekly,
+      familyMembers,
+      existingSchedule: monthSchedule,
+      getChoreFreq,
+      isBiWeeklyPresentOnDate: (y, m, d) => {
+        const bw = getBiWeeklyStatus(y, m, d);
+        return bw.isFullStay || bw.isDepartureDay;
+      },
+      isCurbsideActiveOnDate,
+      getSundaySupperAssignee,
+      preserveCompletion: true
     });
 
-    setMonthSchedule(updated);
+    const editsPatch = {};
+    setMonthSchedule(updatedSchedule);
 
     if (printableRangeIndex >= 0) {
       calendarWeeks.forEach(week => {
@@ -6441,6 +6331,7 @@ function App({
 
             const choreFreq = getChoreFreq(cr);
             const isStreamlined = isStreamlinedWeeklyTask(taskTitle, choreFreq);
+            const cKey = getChoreCanonicalKey(taskTitle);
 
             const rowUpdates = new Array(15).fill(void 0);
             let hasChanges = false;
@@ -6448,15 +6339,9 @@ function App({
 
             for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
               const d = week[dayOffset];
-              let assignedWho = (d && updated[d.dateKey]?.[cr.index_]?.who) || "";
-              if (assignedWho === "Cadence" || assignedWho === "Mason") {
-                if (d) {
-                  const bw = getBiWeeklyStatus(d.year, d.month, d.day);
-                  if (!bw.isFullStay && !bw.isDepartureDay) {
-                    assignedWho = "";
-                  }
-                }
-              }
+              const dayMap = (d && updatedSchedule[d.dateKey]) || {};
+              const entry = (cKey ? dayMap[cKey] : null) || dayMap[cr.index_] || (taskTitle ? dayMap[taskTitle] : null);
+              const assignedWho = (entry && entry.who) || "";
               const whoCol = 1 + dayOffset * 2;
               rowUpdates[whoCol] = assignedWho;
               hasChanges = true;
@@ -6471,29 +6356,20 @@ function App({
 
               editsPatch[cr.index_] = {
                 ...(choreEdits[cr.index_] || {}),
-                who: weeklyAssignedWho,
-                rotationGroup: weeklyAssignedWho
+                who: weeklyAssignedWho
               };
               if (taskTitle) {
                 editsPatch[taskTitle.toLowerCase().trim()] = {
                   ...(choreEdits[taskTitle.toLowerCase().trim()] || {}),
-                  who: weeklyAssignedWho,
-                  rotationGroup: weeklyAssignedWho
+                  who: weeklyAssignedWho
                 };
               }
-
-              // Propagate weekly assignment across all days of this week in updated
-              week.forEach(dObj => {
-                if (dObj && updated[dObj.dateKey]) {
-                  const prevEntry = updated[dObj.dateKey][cr.index_] || { done: false, kidsDone: {} };
-                  const updatedEntry = { ...prevEntry, who: weeklyAssignedWho };
-                  updated[dObj.dateKey][cr.index_] = updatedEntry;
-                  if (taskTitle) {
-                    updated[dObj.dateKey][taskTitle] = updatedEntry;
-                    updated[dObj.dateKey][taskTitle.toLowerCase().trim()] = updatedEntry;
-                  }
-                }
-              });
+              if (cKey) {
+                editsPatch[cKey] = {
+                  ...(choreEdits[cKey] || {}),
+                  who: weeklyAssignedWho
+                };
+              }
             }
 
             if (hasChanges) {
@@ -6510,6 +6386,21 @@ function App({
         ...editsPatch
       }));
     }
+
+    const householdId = (deviceSession == null ? void 0 : deviceSession.householdId) || "household_family_hub";
+    syncScheduleBatchToFirestore(householdId, firestoreDaysPatch).catch(() => {});
+    const monthDaysBroadcast: Record<string, any> = {};
+    calendarWeeks.forEach(week => {
+      week.forEach(d => {
+        if (updatedSchedule[d.dateKey]) {
+          monthDaysBroadcast[d.dateKey] = updatedSchedule[d.dateKey];
+        }
+      });
+    });
+    broadcastLocalUpdate({
+      type: "SCHEDULE_BATCH_UPDATED",
+      days: monthDaysBroadcast
+    });
 
     setShowAutoAssignModal(false);
     setNotice(`Auto-assigned daily & weekly tasks for ${MONTH_NAMES[selectedMonth]} ${selectedYear}! (Tidy Bedrooms & Laundry remain individual checklists)`);

@@ -1,6 +1,6 @@
 # Household Hub — Project Progress & Conversation History
 
-> **Export Date**: 2026-12-13 12:20:00
+> **Export Date**: 2026-12-13 12:45:00
 > **Project**: Weekly Chores Household Hub
 > **Repository**: https://github.com/jetlag81/Weekly-Chores
 
@@ -8,7 +8,13 @@
 
 ## Major Features & Engineering Milestones Delivered
 
-1. **Chore Reminder Alerts (Specific Times, One-Time & Recurring, Cross-Device Firestore Sync & Native OS Scheduling)** (src/ChoreRemindersModal.tsx, src/choreNudgeRules.ts, src/firebaseSync.ts, src/pushNotificationService.ts, android/app/src/main/java/com/household/choreshub/LocalPushPlugin.java, android/app/src/main/java/com/household/choreshub/ReminderReceiver.java, android/app/src/main/AndroidManifest.xml, ios/App/App/LocalPushPlugin.swift, src/ParentMobileDashboard.tsx, weekly_chores_household_hub.tsx):
+1. **Unified Fair Auto-Assign Engine, Canonical Key Sync & Cross-Device Firestore Persistence** (src/autoAssignEngine.ts, src/firebaseSync.ts, weekly_chores_household_hub.tsx):
+   - Created `src/autoAssignEngine.ts` (`buildAutoAssignSchedule`) as a single, deterministic, workload-balanced Auto-Assign engine powering both `handleAutoAssignMonth` and `handleAutoAssignCurrentWeek`.
+   - Fixed canonical-key shadowing where `handleAutoAssignMonth` only wrote `updated[dKey][cr.index_]` while `getChoreStatus` read `dayData[cKey]` first, causing stale/empty canonical keys (especially after Clear Month or sheet imports) to leave entire days unassigned.
+   - Fixed off-week single-person lock-in where daily chores with `rotationGroup: "Kids Rotation"` were trapped in a 1-person `kidsWorkers` pool on away weeks, and fixed a Sunday `"supper"` substring collision (`Feed the Herd (Breakfast & Supper)` & `Empty Dishwasher (Before Supper)`) that gave one parent 3 chores every Sunday.
+   - Added fair daily + weekly load balancing with same-day swap anti-repeat and Saturday-to-Sunday supper lookahead (guaranteeing exact 7/7/7/7/7 on 5-person stay weeks, 12/12/11 on 3-person off weeks, and zero consecutive-day repeats), stopped weekly chores from leaking across all 7 days or overwriting `choreEdits.rotationGroup`, and added `syncScheduleBatchToFirestore` + `SCHEDULE_BATCH_UPDATED` broadcast for reliable multi-device persistence.
+
+2. **Chore Reminder Alerts (Specific Times, One-Time & Recurring, Cross-Device Firestore Sync & Native OS Scheduling)** (src/ChoreRemindersModal.tsx, src/choreNudgeRules.ts, src/firebaseSync.ts, src/pushNotificationService.ts, android/app/src/main/java/com/household/choreshub/LocalPushPlugin.java, android/app/src/main/java/com/household/choreshub/ReminderReceiver.java, android/app/src/main/AndroidManifest.xml, ios/App/App/LocalPushPlugin.swift, src/ParentMobileDashboard.tsx, weekly_chores_household_hub.tsx):
    - Created `src/ChoreRemindersModal.tsx` allowing parents to configure per-chore reminder alerts with specific times (time picker + 6 quick presets), **One-Time** (exact date picker) or **Recurring** schedules (**Daily**, **Weekdays Mon–Fri**, **Custom Days of Week**), optional custom alert message, and quick On/Off toggles.
    - Added real-time Firestore sync (`syncChoreReminderRuleToFirestore` / `subscribeToFirestoreReminderRules`) so reminder schedules sync across all parent and kid devices, plus native background alert scheduling on **iOS** (`UNCalendarNotificationTrigger`) and **Android** (`AlarmManager` + `ReminderReceiver`).
    - Added **`⏰ Alerts`** in the Parent Hub quick bar, **`⏰ Set Reminder Alert`** inside the Chore Action Modal, and live `⏰` time badges on daily chore rows.
@@ -6383,3 +6389,23 @@ Executed a comprehensive screen-by-screen audit on the connected Google Pixel 9 
   4. Added a **`Test Now`** button in `src/ChoreRemindersModal.tsx` to verify both native OS push notifications and the Reminder GIF popup in 1 tap.
 - Confirmed date/time/DST handling: all chore dates and reminder schedules automatically use the phone's native local system clock (`new Date()` local timezone & DST).
 - Verified production build, deployed Firebase Hosting, and pushed to `origin/main` to trigger automatic wireless iOS TestFlight and Android App Tester updates.
+
+
+
+---
+
+### Turn 252
+**Date / Time**: 2026-12-13T12:45:00-06:00
+
+**User Request**:
+> Auto-Assign is still glitchy.  It's not assigning all chores consistently.  Some days it doesn't assign any, some chores only get assigned to one person for the whole week, etc.
+
+**Assistant Response**:
+- Diagnosed and fixed 6 root causes behind glitchy Auto-Assign behavior:
+  1. **Canonical key shadowing (missing/blank days)**: `handleAutoAssignMonth` only wrote `updated[dKey][cr.index_]` while `getChoreStatus` checked `dayData[cKey]` first—leaving old or cleared (`who: ""`) canonical keys in place and hiding new assignments.
+  2. **Single-person lock-in on off-weeks**: Daily chores defaulted to `rotationGroup: "Kids Rotation"`, trapping them in a 1-person `kidsWorkers` pool (`["Sydney"]`) during away weeks. Daily chores now rotate fairly across all selected active household members.
+  3. **Sunday `"supper"` substring collision**: `tLower.includes("supper")` accidentally matched `Feed the Herd (Breakfast & Supper)` and `Empty Dishwasher (Before Supper)` in addition to `Make Supper`, giving one parent 3 chores every Sunday. Fixed to match canonical key `cKey === "make_supper"`.
+  4. **Weekly chores leaking onto all 7 days & polluting `rotationGroup`**: Removed the 7-day copy loop and `choreEdits.rotationGroup = weeklyAssignedWho` overwrite; weekly/bi-weekly chores now live strictly on their target days (Sat Basement, Sun Deep Clean, alternating Thu Curbside, Sun Sign-Off) and explicitly clear stale `who` on non-scheduled days.
+  5. **Workload balancing & zero consecutive-day repeats**: Built `src/autoAssignEngine.ts` (`buildAutoAssignSchedule`) with per-day/per-week load balancing, same-day swap repeat elimination, and Saturday-to-Sunday supper lookahead.
+  6. **Missing Firestore & multi-tab sync**: Added `syncScheduleBatchToFirestore` in `src/firebaseSync.ts` (writing both numeric index and canonical key) and `SCHEDULE_BATCH_UPDATED` broadcast so Auto-Assign persists across reloads and syncs to all family devices.
+- Verified with a 5-week (35-day) simulation test (stay weeks: exact 7/7/7/7/7; off weeks: 12/12/11; 0 missing days; 0 consecutive repeats) and confirmed clean Vite production build.
